@@ -58,8 +58,10 @@ jobs:
     name: pipeline (devcontainer)
     runs-on: ubuntu-latest
     # A limit for the job as a whole (#405): three times its slowest green run
-    # that is not #399's slow case. Not the per-test limit eng/ci.cs still owes.
-    timeout-minutes: 210
+    # since #399's fix, 36.95 min (run 45783037997), rounded up to 5 minutes.
+    # Inside it, eng/ci.cs stops each test job at its own limit and names the
+    # test that was running.
+    timeout-minutes: 115
 
     steps:
       - name: Line endings
@@ -78,6 +80,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build the devcontainer and run the pipeline
+        timeout-minutes: 115
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           # eng/issue-refs.cs reads these to work out the range by itself, so
@@ -95,6 +98,23 @@ jobs:
           # Syft, and the build job's step "The proposed release's SBOM
           # digests" runs the same script with it.
           runCmd: dotnet run eng/ci.cs -- --skip release-sbom ${{ inputs.ref && '--skip issue-refs --skip dco --skip model-names --skip release-pending --skip release' || '' }}
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-pipeline
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ADR 0102: a change that closes a milestone issue carries the release
   # descriptor whose basis names it. Also a job in eng/ci.cs; a job of its own
@@ -207,6 +227,7 @@ jobs:
   build:
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 85 || 65 }}
     strategy:
       fail-fast: false
       matrix:
@@ -323,127 +344,183 @@ jobs:
       # takes a single --project, and a named step says which suite went red
       # without anyone opening the log.
       - name: Test the analyzers
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Analyzers.Tests/Varve.Analyzers.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Analyzers.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Iri
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Iri.Tests/Varve.Iri.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Iri.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Rdf
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Rdf.Tests/Varve.Rdf.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Rdf.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Turtle
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Turtle.Tests/Varve.Turtle.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Turtle.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.RdfXml
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.RdfXml.Tests/Varve.RdfXml.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.RdfXml.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.JsonLd
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.JsonLd.Tests/Varve.JsonLd.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.JsonLd.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Delta
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Delta.Tests/Varve.Delta.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Delta.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Json.Canonical
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Json.Canonical.Tests/Varve.Json.Canonical.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Json.Canonical.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Derivation
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Derivation.Tests/Varve.Derivation.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Derivation.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Sparql.Entailment
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Sparql.Entailment.Tests/Varve.Sparql.Entailment.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Entailment.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Inference
-        # Three times the slowest green run of this step that is not #399's slow
-        # case (#405); about 15 once #409 has landed.
-        timeout-minutes: 45
+        # #405: three times the slowest green run since #399's fix (1.40 min on
+        # Windows, run 46001882432), rounded up to 5 minutes, with the floor
+        # of 10 that every test step has.
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Inference.Tests/Varve.Inference.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Inference.Store
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Inference.Store.Tests/Varve.Inference.Store.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Store.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Events
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Events.Tests/Varve.Events.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Events.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Management
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Management.Tests/Varve.Management.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Management.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Store
-        # #126: about twice the slowest green run (8m 52s on Windows, 5m 17s
-        # on Ubuntu, at b682a62), so a hang fails in minutes rather than at
-        # the six-hour job limit; the hang dump fires first, when no test has
-        # ended for 10 minutes, and names the tests in flight. The longest gap
-        # between two tests ending was under a minute on either OS.
-        timeout-minutes: ${{ matrix.os == 'windows-latest' && 20 || 12 }}
+        # #405: three times the slowest green run since #399's fix (5.73 min
+        # on Ubuntu, run 46360931317; 7.57 on Windows, run 48029361185),
+        # rounded up to 5 minutes. The hang dump fires first, when no test has
+        # ended for the slowest run, and names the tests in flight; it keeps
+        # the full dump it had under #126.
+        timeout-minutes: ${{ matrix.os == 'windows-latest' && 25 || 20 }}
         run: >
           dotnet test
           --project tests/Varve.Store.Tests/Varve.Store.Tests.csproj
@@ -451,7 +528,7 @@ jobs:
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Store.Tests
           --hangdump
-          --hangdump-timeout 10m
+          --hangdump-timeout 8m
 
       - name: Store test durations
         # #126: the slowest tests and the classes that held the parallel slots,
@@ -463,106 +540,154 @@ jobs:
           --label "Varve.Store.Tests on ${{ matrix.os }}"
 
       - name: Test Varve.Xsd
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Xsd.Tests/Varve.Xsd.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Xsd.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Sparql
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Sparql.Tests/Varve.Sparql.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Sparql.Results
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Sparql.Results.Tests/Varve.Sparql.Results.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Results.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Sparql.Evaluation
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Sparql.Evaluation.Tests/Varve.Sparql.Evaluation.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Evaluation.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Sparql.Store
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Sparql.Store.Tests/Varve.Sparql.Store.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Store.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Shacl
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Shacl.Tests/Varve.Shacl.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Shacl.Sparql
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Shacl.Sparql.Tests/Varve.Shacl.Sparql.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Sparql.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Shacl.Store
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Shacl.Store.Tests/Varve.Shacl.Store.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Store.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       # Built with the solution since milestone 9 part 1 and run by no job
       # until the operator-guide audit found it (#298).
       - name: Test Varve.Classification
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Classification.Tests/Varve.Classification.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Classification.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Test Varve.Protocol
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Protocol.Tests/Varve.Protocol.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Protocol.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       # Built with the solution since 7b and never run by CI until the
       # Client and integration milestone's second part found the gap.
       - name: Test Varve.Protocol.Client
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Protocol.Client.Tests/Varve.Protocol.Client.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Protocol.Client.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       # Layer (a) of ADR 0100: the permission matrix and every way a token can
       # be wrong, against an issuer in the test, on every platform.
       - name: Test Varve.Server
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tests/Varve.Server.Tests/Varve.Server.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Server test durations
         # As for the store (#126): the slowest tests, in the log and the job
@@ -581,12 +706,16 @@ jobs:
         run: dotnet build tools/repo-standard/RepoStandard.slnx --configuration Release
 
       - name: Test repo-standard
+        timeout-minutes: 10
         run: >
           dotnet test
           --project tools/repo-standard/tests/RepoStandard.Tests/RepoStandard.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/RepoStandard.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       # The publish dry run. A version pushed to nuget.org cannot be edited,
       # replaced or deleted, so the pack step and its output are exercised on
@@ -685,8 +814,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-build-${{ matrix.os }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-build-${{ matrix.os }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Constraint 2, proven rather than configured. An analyzer only sees what it
   # can see statically; only an ILC run shows the packages publish, and only
@@ -776,6 +924,7 @@ jobs:
   auth-mock-oauth2:
     name: auth (mock-oauth2)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -810,6 +959,7 @@ jobs:
           exit 1
 
       - name: Test against it
+        timeout-minutes: 10
         env:
           VARVE_MOCK_OAUTH2: http://localhost:8080
           VARVE_AUTH_LEGS_REQUIRED: mock-oauth2
@@ -820,6 +970,9 @@ jobs:
           --filter-class Varve.Server.Tests.ProviderTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Upload the test results
         # #126: every run keeps its TRX, pass or fail, so a slow or red run
@@ -828,8 +981,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-auth-mock-oauth2
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-auth-mock-oauth2
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The object-storage legs (ADR 0134): the storage contract suite and the
   # object-store contract, race properties included, against Azurite and the
@@ -842,6 +1014,7 @@ jobs:
   storage-services:
     name: storage (services)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -881,12 +1054,13 @@ jobs:
           exit 1
 
       - name: Test against them
-        # #126: about twice its slowest green run, with the hang dump below it.
-        # The HTTP fault workload on Azurite (AzuriteFaultTests, #143) runs
+        # #405: three times its slowest green run since #399's fix (10.38 min,
+        # run 47113467988), rounded up to 5 minutes, with the hang dump below
+        # it. The HTTP fault workload on Azurite (AzuriteFaultTests, #143) runs
         # alone for six minutes or more after every other test has ended, and
         # the hang dump counts from the last test that ended, so it waits
         # longer than that run (docs/testing.md §8).
-        timeout-minutes: 15
+        timeout-minutes: 35
         env:
           VARVE_AZURITE: http://127.0.0.1:10000/devstoreaccount1
           VARVE_RUSTFS: http://127.0.0.1:9000,varvetest,varvetestsecret
@@ -900,7 +1074,7 @@ jobs:
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Store.Tests
           --hangdump
-          --hangdump-timeout 10m
+          --hangdump-timeout 11m
 
       - name: Store test durations
         if: always()
@@ -918,6 +1092,7 @@ jobs:
       # summary and kept as an artifact; the records under
       # testdata/object-stores/results/ are these, added by pull request.
       - name: Test the server against them
+        timeout-minutes: 10
         env:
           VARVE_AZURITE: http://127.0.0.1:10000/devstoreaccount1
           VARVE_RUSTFS: http://127.0.0.1:9000,varvetest,varvetestsecret
@@ -932,6 +1107,9 @@ jobs:
           --filter-class Varve.Server.Tests.StorageVerifyServiceTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: The result records
         if: always()
@@ -956,8 +1134,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-storage-services
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-storage-services
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The fleet (ADRs 0163, 0164, 0168): two server processes on one Azurite
   # container, the system writer and a follower that forwards, and the same
@@ -967,6 +1164,7 @@ jobs:
   fleet-services:
     name: fleet (services)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -1006,6 +1204,7 @@ jobs:
           exit 1
 
       - name: Run the fleet
+        timeout-minutes: 15
         env:
           VARVE_AZURITE: http://127.0.0.1:10000/devstoreaccount1
           VARVE_RUSTFS: http://127.0.0.1:9000,varvetest,varvetestsecret
@@ -1020,6 +1219,9 @@ jobs:
           --filter-not-trait Measure=Handover
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 5m
+          --hangdump-type Mini
 
       - name: Fleet test durations
         if: always()
@@ -1035,8 +1237,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-fleet-services
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-fleet-services
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The handover's measurements (ADR 0179, #165): the fleet cases that time a
   # takeover, for each trigger on Azurite and on RustFS, written to the job
@@ -1044,6 +1265,7 @@ jobs:
   handover-services:
     name: handover (services)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -1084,6 +1306,7 @@ jobs:
           exit 1
 
       - name: Run the handover cases
+        timeout-minutes: 10
         env:
           VARVE_HANDOVER_TIMES: ${{ runner.temp }}/handover-times.md
           VARVE_AZURITE: http://127.0.0.1:10000/devstoreaccount1
@@ -1099,6 +1322,9 @@ jobs:
           --filter-trait Measure=Handover
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 4m
+          --hangdump-type Mini
 
       - name: Takeover times
         # ADR 0179's measurements, per run: each trigger on each store, from
@@ -1126,8 +1352,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-handover-services
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-handover-services
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Log shipping and promotion between two stores of different providers
   # (ADRs 0184 and 0185, #166): a fleet on Azurite ships to RustFS and a fleet
@@ -1136,6 +1381,7 @@ jobs:
   shipping-services:
     name: shipping (services)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -1176,6 +1422,7 @@ jobs:
           exit 1
 
       - name: Run the shipping cases
+        timeout-minutes: 10
         env:
           VARVE_AZURITE: http://127.0.0.1:10000/devstoreaccount1
           VARVE_RUSTFS: http://127.0.0.1:9000,varvetest,varvetestsecret
@@ -1188,6 +1435,9 @@ jobs:
           --filter-class Varve.Server.Tests.ShippingServiceTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Shipping test durations
         if: always()
@@ -1203,14 +1453,34 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-shipping-services
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-shipping-services
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The REC generator's bytes on both architectures (ADR 0141): its tests pin
   # each size's SHA-256, so a pass on each runner is the same bytes on both.
   rec-generator:
     name: rec generator (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -1232,7 +1502,8 @@ jobs:
         uses: ./.github/actions/setup-dotnet
 
       - name: Generate S, M and L and compare
-        run: dotnet test --project tests/Varve.Rec.Tests/Varve.Rec.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Rec.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Rec.Tests/Varve.Rec.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Rec.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Upload the test results
         # #126: every run keeps its TRX, pass or fail, so a slow or red run
@@ -1241,8 +1512,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-rec-generator-${{ matrix.rid }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-rec-generator-${{ matrix.rid }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The learning track (ADR 0249, #94): every sample builds against src/,
   # runs, and prints what its expected/ files hold, on every OS a reader
@@ -1252,6 +1542,7 @@ jobs:
   learn:
     name: learn (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -1271,15 +1562,35 @@ jobs:
         run: dotnet run eng/learn.cs -- --run
 
       - name: The track's data against REC 4
-        run: dotnet test --project tests/Varve.Learn.Tests/Varve.Learn.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Learn.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Learn.Tests/Varve.Learn.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Learn.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Upload the test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-learn-${{ matrix.os }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-learn-${{ matrix.os }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ADR 0249 point 7: each sample publishes trimmed with no warning, and the
   # trimmed executable prints what the untrimmed one does. Linux here;
@@ -1307,6 +1618,7 @@ jobs:
   auth-zitadel:
     name: auth (zitadel)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -1337,6 +1649,7 @@ jobs:
         run: dotnet run eng/zitadel-seed.cs -- --output ${{ github.workspace }}/artifacts/zitadel-seed.json
 
       - name: Test against it
+        timeout-minutes: 10
         env:
           VARVE_ZITADEL_SEED: ${{ github.workspace }}/artifacts/zitadel-seed.json
           VARVE_AUTH_LEGS_REQUIRED: zitadel
@@ -1347,6 +1660,9 @@ jobs:
           --filter-class Varve.Server.Tests.ProviderTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Zitadel's log
         if: failure()
@@ -1359,8 +1675,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-auth-zitadel
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-auth-zitadel
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The real-provider legs (ADR 0100, point 4 superseded by ADR 0223): one
   # test each for Entra ID and Google, by federated credentials. The job's own
@@ -1375,6 +1710,7 @@ jobs:
     name: auth (providers)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: auth-providers
     # id-token: write on this job, not on the workflow. The providers trust
     # only a token whose subject names the auth-providers environment, which
@@ -1397,6 +1733,7 @@ jobs:
         # Identifiers, not credentials. They are environment secrets only
         # because repo-standard cannot yet declare an environment's variables
         # (#239).
+        timeout-minutes: 10
         env:
           VARVE_ENTRA_TENANT: ${{ secrets.VARVE_ENTRA_TENANT }}
           VARVE_ENTRA_CLIENT_ID: ${{ secrets.VARVE_ENTRA_CLIENT_ID }}
@@ -1410,6 +1747,9 @@ jobs:
           --filter-class Varve.Server.Tests.ProviderTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Upload the test results
         # #126: every run keeps its TRX, pass or fail, so a slow or red run
@@ -1418,8 +1758,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-auth-providers
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-auth-providers
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The container image (ADR 0111): the Native AOT binary published on a
   # native runner for its architecture, built into the chiseled image, pushed
@@ -1435,6 +1794,7 @@ jobs:
   container:
     name: container (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     # The image carries the Web UI the wasm job published (ADR 0245).
     needs: wasm
     strategy:
@@ -1578,6 +1938,7 @@ jobs:
       - name: The Web UI in Chromium, against the image
         # At least one browser test runs against the image, not only the
         # unpacked bundle (ADR 0245): screens, axe, and no CSP violation.
+        timeout-minutes: 10
         if: matrix.rid == 'linux-x64'
         env:
           VARVE_CHROME: ${{ vars.VARVE_CHROME || '/usr/bin/google-chrome' }}
@@ -1588,6 +1949,9 @@ jobs:
           --project tests/Varve.WebUi.Browser.Tests/Varve.WebUi.Browser.Tests.csproj
           --configuration Release
           --filter-method Varve.WebUi.Browser.Tests.WebUiImageTests.The_images_console_is_served_anonymous_with_no_csp_violation_and_passes_axe
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: The Web UI switched off
         # VARVE__WEBUI__ENABLED=false: no /ui/ at all (ADR 0245 point 2).
@@ -1608,6 +1972,7 @@ jobs:
           docker rm --force varve-no-ui
 
       - name: Run the W3C protocol suites against the container
+        timeout-minutes: 10
         continue-on-error: true
         env:
           VARVE_SERVER_URL: http://localhost:8080
@@ -1618,6 +1983,9 @@ jobs:
           --filter-class Varve.Conformance.Tests.ProtocolConformanceTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/container-protocol
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Ratchet
         # The memory subject's baseline, read as the server's: what passes in
@@ -1679,6 +2047,7 @@ jobs:
       - name: The Web UI with OIDC and no client says sign-in is not configured
         # ADR 0245: never anonymous. The settings name what to add, and the
         # console, in Chromium against this container, says so.
+        timeout-minutes: 10
         if: matrix.rid == 'linux-x64'
         env:
           VARVE_CHROME: ${{ vars.VARVE_CHROME || '/usr/bin/google-chrome' }}
@@ -1693,7 +2062,8 @@ jobs:
           dotnet test \
             --project tests/Varve.WebUi.Browser.Tests/Varve.WebUi.Browser.Tests.csproj \
             --configuration Release \
-            --filter-method Varve.WebUi.Browser.Tests.WebUiImageTests.The_images_console_with_oidc_and_no_client_says_sign_in_is_not_configured
+            --filter-method Varve.WebUi.Browser.Tests.WebUiImageTests.The_images_console_with_oidc_and_no_client_says_sign_in_is_not_configured \
+            --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: The Web UI with OIDC and its client carries the client, and nothing else
         # The generated settings name the server's authority, the Web UI's
@@ -1757,6 +2127,7 @@ jobs:
             --scope api://varve-manage
 
       - name: Test the mock-oauth2 leg against the container
+        timeout-minutes: 10
         if: matrix.rid == 'linux-x64'
         env:
           VARVE_MOCK_OAUTH2: http://localhost:8080
@@ -1769,6 +2140,9 @@ jobs:
           --filter-class Varve.Server.Tests.ProviderTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Stop the mock and its container
         if: always() && matrix.rid == 'linux-x64'
@@ -1837,6 +2211,7 @@ jobs:
           exit 1
 
       - name: Test the Zitadel leg against the container
+        timeout-minutes: 10
         if: matrix.rid == 'linux-x64'
         env:
           VARVE_ZITADEL_SEED: ${{ github.workspace }}/artifacts/zitadel-seed.json
@@ -1849,6 +2224,9 @@ jobs:
           --filter-class Varve.Server.Tests.ProviderTests
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Server.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Stop Zitadel and its container
         if: always() && matrix.rid == 'linux-x64'
@@ -1872,8 +2250,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-container-${{ matrix.rid }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-container-${{ matrix.rid }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The Aspire sample (ADR 0117): the AppHost starts the server's container
   # beside the test issuer and its test passes a token, an update and a
@@ -1883,6 +2280,7 @@ jobs:
     name: aspire sample
     needs: container
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
 
     permissions:
       contents: read
@@ -1913,6 +2311,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run the sample's test
+        timeout-minutes: 10
         env:
           Varve__ImageTag: pr-${{ github.sha }}-linux-x64
           # The issuer from this repository's mirror, at the digest the sample
@@ -1925,6 +2324,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Aspire.Sample.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Upload the test results
         # #126: every run keeps its TRX, pass or fail, so a slow or red run
@@ -1933,8 +2335,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-aspire
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-aspire
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Durability, measured per platform (ADR 0073): what an append and a flush
   # to the device cost on each runner, with the calls the file backend makes.
@@ -2016,6 +2437,7 @@ jobs:
   samples:
     name: samples
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
@@ -2028,12 +2450,16 @@ jobs:
         uses: ./.github/actions/setup-dotnet
 
       - name: Build and test the on-behalf-of sample
+        timeout-minutes: 10
         run: >
           dotnet test
           --project samples/Varve.OnBehalfOf.Sample.Tests/Varve.OnBehalfOf.Sample.Tests.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.OnBehalfOf.Sample.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Upload the test results
         # #126: every run keeps its TRX, pass or fail, so a slow or red run
@@ -2042,8 +2468,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-samples
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-samples
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The Event Hubs bridge sample (ADRs 0143, 0146): the emulator and Azurite
   # started by compose, and the sample's test, which runs Varve as a process,
@@ -2052,6 +2497,7 @@ jobs:
   samples-eventhubs:
     name: samples (eventhubs)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Its test containers come from this repository's private mirror (#118).
     permissions:
@@ -2081,6 +2527,7 @@ jobs:
           curl --silent --retry 60 --retry-delay 3 --retry-all-errors --fail http://localhost:5300/health
 
       - name: Build and test the Event Hubs sample
+        timeout-minutes: 10
         env:
           VARVE_EVENTHUBS_CONNECTION: Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
           VARVE_EVENTHUBS_REQUIRED: "1"
@@ -2090,6 +2537,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.EventHubs.Sample.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: The emulator's log
         if: failure()
@@ -2106,8 +2556,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-samples-eventhubs
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-samples-eventhubs
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The Entra registrations of the on-behalf-of chain build (ADR 0127): the
   # Bicep CLI the runner's Azure CLI carries, and the Microsoft Graph
@@ -2426,6 +2895,7 @@ jobs:
   webui-browser:
     name: web ui in Chromium
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: wasm
     env:
       VARVE_CHROME: ${{ vars.VARVE_CHROME || '/usr/bin/google-chrome' }}
@@ -2477,6 +2947,7 @@ jobs:
         run: dotnet run eng/zitadel-seed.cs -- --output ${{ github.workspace }}/artifacts/zitadel-seed.json --webui http://127.0.0.1:5081/ui/
 
       - name: Test in headless Chromium
+        timeout-minutes: 15
         env:
           VARVE_WEBUI: ${{ runner.temp }}/webui
           VARVE_MOCK_OAUTH2: http://localhost:8080
@@ -2489,6 +2960,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.WebUi.Browser.Tests
+          --hangdump
+          --hangdump-timeout 4m
+          --hangdump-type Mini
 
       - name: Store test durations
         # #126: the slowest tests, in the job summary, from the step's own TRX.
@@ -2507,8 +2981,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-webui-browser
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-webui-browser
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Does not gate on the raw test result, and still should not now that all 883
   # cases pass: an exempt case is allowed to fail, and a case outside the
@@ -2522,6 +3015,7 @@ jobs:
   docs-site:
     name: docs site
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       VARVE_CHROME: ${{ vars.VARVE_CHROME || '/usr/bin/google-chrome' }}
 
@@ -2574,6 +3068,7 @@ jobs:
       # that runs axe bypasses the page's policy; the no-script and
       # other-origin checks read the built files.
       - name: Test the site
+        timeout-minutes: 10
         env:
           VARVE_SITE_TESTS_REQUIRED: 1
           VARVE_SITE_CACHE: ${{ runner.temp }}/site-cache
@@ -2584,6 +3079,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Site.Tests
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Store test durations
         # #126: the slowest tests, in the job summary, from the step's own TRX.
@@ -2602,12 +3100,31 @@ jobs:
             ${{ github.workspace }}/artifacts/site
             ${{ github.workspace }}/artifacts/site-review
             ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-docs-site
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   conformance:
     name: conformance (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -2642,6 +3159,7 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Run the W3C suites
+        timeout-minutes: ${{ matrix.os == 'windows-latest' && 15 || 10 }}
         continue-on-error: true
         run: >
           dotnet test
@@ -2649,6 +3167,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/conformance
+          --hangdump
+          --hangdump-timeout 4m
+          --hangdump-type Mini
 
       - name: Ratchet
         # This is the gate. It also writes the per-suite pass and fail counts to
@@ -2666,6 +3187,23 @@ jobs:
           name: conformance-trx-${{ matrix.os }}
           path: ${{ github.workspace }}/artifacts/conformance
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-conformance-${{ matrix.os }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The decision-driven report (ADR 0063): layers, contracts, cohesion and every
   # citation, read from the Release build. It never gates (ADR 0062), so the

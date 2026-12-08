@@ -79,8 +79,18 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # The test step's limit, and its budget's (#219).
-        timeout: [150]
+        # The test step's limit, and its budget's (#219): three times the
+        # slowest green run since #399's fix, rounded up to 5 minutes (#405):
+        # 25.98 min on Ubuntu (run 46731203003), 37.75 on Windows (run
+        # 46416628212). The hang dump fires when no test has ended for the
+        # slowest run, rounded up to a minute.
+        include:
+          - os: ubuntu-latest
+            timeout: 80
+            hangdump: 26m
+          - os: windows-latest
+            timeout: 115
+            hangdump: 38m
 
     steps:
       - name: Line endings
@@ -119,9 +129,9 @@ jobs:
 
       - name: Test Varve.Store at full depth
         # The pull request's depth runs in the build job; this is the rest.
-        # Each value covers the whole of its search (docs/testing.md §8). The
-        # crash during recovery at stride 1 runs alone for most of an hour on
-        # Windows with no other test ending, so the hang dump waits longer.
+        # Each value covers the whole of its search (docs/testing.md §8). No
+        # test can be quiet for longer than its whole step took, so the hang
+        # dump waits for the slowest green step (#405).
         timeout-minutes: ${{ matrix.timeout }}
         env:
           VARVE_FAULT_RECOVERY_STRIDE: "1"
@@ -163,7 +173,7 @@ jobs:
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Store.Tests
           --hangdump
-          --hangdump-timeout 100m
+          --hangdump-timeout ${{ matrix.hangdump }}
 
       - name: Store test durations
         if: always()
@@ -179,8 +189,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-nightly-${{ matrix.os }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-nightly-${{ matrix.os }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   long:
     name: long properties (${{ matrix.project }})
@@ -193,12 +222,35 @@ jobs:
       fail-fast: false
       matrix:
         project: [Varve.Derivation.Tests, Varve.Sparql.Entailment.Tests, Varve.Inference.Tests, Varve.Inference.Store.Tests, Varve.Shacl.Tests, Varve.Shacl.Sparql.Tests, Varve.Shacl.Store.Tests]
-        # The leg's limit, and its budget's (#219).
-        timeout: [300]
+        # The leg's limit, and its budget's (#219), and the hang dump's
+        # timeout, per project (#405): three times the slowest green run
+        # since #399's fix, rounded up to 5 minutes, at least 10; the dump
+        # when no test has ended for the slowest run. Varve.Inference.Tests
+        # has had no green night since, so it keeps 300 (#408).
         include:
+          - project: Varve.Derivation.Tests
+            timeout: 10
+            hangdump: 2m
+          - project: Varve.Sparql.Entailment.Tests
+            timeout: 10
+            hangdump: 3m
+          - project: Varve.Inference.Tests
+            timeout: 300
+            hangdump: 100m
+          - project: Varve.Inference.Store.Tests
+            timeout: 35
+            hangdump: 11m
+          - project: Varve.Shacl.Tests
+            timeout: 10
+            hangdump: 2m
+          - project: Varve.Shacl.Sparql.Tests
+            timeout: 10
+            hangdump: 2m
           # Every test of the project but REC M, which the rec-m job runs in
           # shards (#219). A class or test added later runs here.
           - project: Varve.Shacl.Store.Tests
+            timeout: 145
+            hangdump: 48m
             filter: --filter-not-method Varve.Shacl.Store.Tests.RecGateTests.REC_M_standalone_commit_time_and_projection_agree_at_100_positions
 
     steps:
@@ -227,12 +279,16 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Test ${{ matrix.project }}, long
+        timeout-minutes: ${{ matrix.timeout }}
         run: >
           dotnet test
           --project tests/${{ matrix.project }}/${{ matrix.project }}.csproj
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/${{ matrix.project }}
+          --hangdump
+          --hangdump-timeout ${{ matrix.hangdump }}
+          --hangdump-type Mini
           ${{ matrix.filter }}
 
       - name: Test durations
@@ -249,8 +305,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-nightly-${{ matrix.project }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-nightly-${{ matrix.project }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Cross-graph premise sets on REC M with links between buildings (ADR 0190
   # point 6; ADR 0195 point 3; ADR 0141, amended 2026-11-18), under OWL 2 RL
@@ -400,8 +475,10 @@ jobs:
       matrix:
         # One entry a shard; the shard is the job's index, not this value.
         shard: [0, 1, 2, 3]
-        # The leg's limit, and its budget's.
-        timeout: [300]
+        # The leg's limit, and its budget's: three times the slowest green
+        # shard since #399's fix, 104.53 min (run 47008024783), rounded up to
+        # 5 minutes (#405). One limit for every shard: they run the same test.
+        timeout: [315]
 
     steps:
       - name: Start the budget's clock
@@ -428,6 +505,9 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Test REC M, shard ${{ env.VARVE_REC_M_SHARD }}
+        # The hang dump when no test has ended for the slowest green shard,
+        # 103.78 min (#405).
+        timeout-minutes: ${{ matrix.timeout }}
         run: >
           dotnet test
           --project tests/Varve.Shacl.Store.Tests/Varve.Shacl.Store.Tests.csproj
@@ -435,6 +515,9 @@ jobs:
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/rec-m
           --filter-method Varve.Shacl.Store.Tests.RecGateTests.REC_M_standalone_commit_time_and_projection_agree_at_100_positions
+          --hangdump
+          --hangdump-timeout 104m
+          --hangdump-type Mini
 
       - name: Test durations
         if: always()
@@ -450,8 +533,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-nightly-rec-m-${{ strategy.job-index }}
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-nightly-rec-m-${{ strategy.job-index }}
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The learning track (ADR 0249 points 6 and 7): every sample published
   # trimmed on Windows and macOS (ci.yml runs Linux on every pull request),

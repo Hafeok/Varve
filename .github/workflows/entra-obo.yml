@@ -99,6 +99,9 @@ jobs:
           echo "VARVE_ENTRA_OBO_ASSERTION_FILE=$RUNNER_TEMP/assertion" >> "$GITHUB_ENV"
 
       - name: Test the on-behalf-of sample against Entra ID
+        # #405: no run has been green; the limit and the hang dump are the
+        # same project's in ci.yml's samples job (2.62 min at its slowest).
+        timeout-minutes: 10
         run: >
           dotnet test
           --project samples/Varve.OnBehalfOf.Sample.Tests/Varve.OnBehalfOf.Sample.Tests.csproj
@@ -106,6 +109,9 @@ jobs:
           --no-build
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.OnBehalfOf.Sample.Tests
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Remove the tokens
         if: always()
@@ -118,5 +124,24 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-entra-obo
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-entra-obo
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
