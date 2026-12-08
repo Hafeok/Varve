@@ -211,7 +211,7 @@ unaccepted until the maintainer accepts it.
 
 ## Amendment, 2026-12-08 — a hang dump in every test project
 
-Filed by #405, unaccepted until the maintainer accepts it (ADR 0066, ADR 0239).
+Filed by #405, and accepted by the maintainer on 2026-12-08 (ADR 0066, ADR 0239).
 
 - **The need.** A stalled test step ran silent for up to six hours and named
   no test. #399 did this on most branches for three days, in
@@ -244,6 +244,6 @@ Filed by #405, unaccepted until the maintainer accepts it (ADR 0066, ADR 0239).
 - **When it leaves.** When the platform builds hang dumps in.
 
 **The ledger.** The ruling of this block is `HangDumpForEveryTestProject`,
-unaccepted until the maintainer accepts it. It supersedes
+accepted by the maintainer on 2026-12-08. It supersedes
 `HangDumpForTheStoreTests`. Because that ruling is accepted, it stays in the
 set until this one is accepted, and is then removed.
