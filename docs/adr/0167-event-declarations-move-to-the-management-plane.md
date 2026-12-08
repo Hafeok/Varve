@@ -348,3 +348,23 @@ interval loop or a move request held between the move's steps by a signal;
 `CancelledMoveAcrossInstancesTests` holds rulings 4 and 5 with two fleets over
 a store in memory; `EventMoveModelTests` checks the move against a model over
 generated interleavings (docs/testing.md §11).
+
+## Amendment, 2026-11-20 — the events of a commit another fleet wrote
+
+Filed by Replication part 2 (#166) under [ADR 0185](0185-promotion-across-copies-and-the-lineage-record.md), unaccepted (ADR 0066), and accepted by the maintainer on 2026-11-24.
+
+A commit of a promoted copy at or below its promoted position was written
+under the source fleet. Its moved event declarations are in that fleet's
+system dataset, which is shipped to `fleets/<source-fleet-id>/` on the
+copy's store (ADR 0185 decision 8).
+
+- **Such a commit's events are rendered by the declarations in that
+  copy,** at the position the commit records, under the name the dataset
+  had in the source fleet. A dataset's two fleets are replayed apart, so a
+  promoted copy's old commits and its new ones each take their own.
+- **An as-of view of the catalogue** at such a commit reads the same copy.
+- **Tested** at the catalogue's resolution, with two system datasets, and
+  at the server, which names the fleet that wrote a commit. Not tested over
+  HTTP between two stores: that is the `shipping (services)` job's.
+
+**The ledger.** No ruling changes.
