@@ -629,7 +629,14 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
     {
         if (entry.Storage == DatasetStorage.File)
         {
-            await entry.ReleaseAsync().ConfigureAwait(false);
+            // An entry that holds nothing, as a failed open leaves it, is tried
+            // again as it is. Released first, it would read Closed with no
+            // reason for as long as the open is tried, and be listed closed and
+            // counted ready while it is failing (#404).
+            if (!entry.HoldsNothing)
+            {
+                await entry.ReleaseAsync().ConfigureAwait(false);
+            }
 
             await OpenEntryAsync(name, entry, role, wait, cancellationToken).ConfigureAwait(false);
             return;
@@ -1036,6 +1043,8 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
 
         internal Dataset? Dataset { get; private set; }
 
+        /// <summary>Whether the entry holds neither a dataset nor its storage, as a failed open leaves it (#404).</summary>
+        internal bool HoldsNothing => Dataset is null && Files is null;
 
         /// <summary>What the dataset's lineage said when it was last read (ADR 0185): a replica is followed and never claimed.</summary>
         internal ReplicaState Replica { get; set; }
