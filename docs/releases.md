@@ -118,6 +118,27 @@ takes them for numbers.
 8. **`prerelease` is derived**, from the version: it has a prerelease part.
 9. **Immutable once cut.** A version whose tag exists is skipped, and a pull
    request that edits its descriptor fails. Corrections ship as a new version.
+
+   **Amended 2026-12-08** (#358, under ADR 0102's amendment of that day):
+   **closed once `main` holds it, tagged or not.**
+   - **Closed:** a descriptor in `main`'s tree. **Proposed:** a descriptor
+     the branch adds and `main` does not hold, and nothing else.
+     `dotnet run eng/release.cs -- --proposed` prints the proposed ones. It is
+     the one definition every gate and workflow uses.
+   - **A branch's new ADRs belong to the next release.** No gate asks for a
+     line to be added to a descriptor `main` holds.
+   - **Editing or deleting a descriptor `main` holds fails**, before its tag
+     exists as after. Nothing is exempt.
+   - **No tag decides any of this**, so a clone with every tag, some or none
+     gets the same verdict. A proposed descriptor's basis (rules 1, 5 and 6) is
+     resolved against the descriptors `main` holds:
+     - the previous release is the newest one before it;
+     - what it shipped is their `adr:` lines, from the newest record or
+       retro-cut's commit on;
+     - an issue is released once;
+     - the range `accepted-by` covers starts at the merge base of the commits
+       that added the previous descriptor's file.
+   - The cut (`--plan`) still reads tags to find what is pending.
 10. **One release at a time.** Two pending descriptors are refused.
 11. **`sbom` names every artefact** (format 2; ADR 0102, amended 2026-10-27,
     and ADR 0224):
@@ -145,7 +166,12 @@ takes them for numbers.
       - `eng/release.cs` requires format 2 at a commit that carries
         `eng/sbom.cs`, with a line for every packable project and the image;
       - `ci.yml` regenerates the SBOMs on the pull request and fails a digest
-        that differs;
+        that differs. It runs `eng/release-sbom.cs`, which is also
+        `eng/ci.cs`'s `release-sbom` job. Locally, that job checks the
+        descriptor against the merge with `main`, as the pull request's CI
+        will, and refuses on a conflict (#333). Without Syft it fails, unless
+        it is given `--skip-image`; then it checks every line but the image's
+        and says so. `--skip-image` is refused in CI;
       - `publish.yml` does the same at the tag, before anything is pushed.
 
     A format-1 descriptor stays valid as it was cut (rule 9).

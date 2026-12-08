@@ -9,6 +9,7 @@
 //   dotnet run eng/ci.cs -- --only build --only test-turtle
 //   dotnet run eng/ci.cs -- --skip conformance
 //   dotnet run eng/ci.cs -- --base origin/main
+//   dotnet run eng/ci.cs -- --skip-image
 //
 // ADR 0036, and the Mind Over Machine stewardship item behind it: pipelines are
 // containerised and fully executable from the local development environment.
@@ -29,6 +30,18 @@
 // after a failed build is noise. --only and --skip take a job name and may be
 // repeated; --list prints the names.
 //
+// Every test job has a limit (#405): three times its slowest green run in the
+// pipeline job since #399's fix, rounded up to 5 minutes, and never under 10.
+// At the limit the test process and its children are killed, the job fails,
+// and it names the project and the test that was running. Below the limit,
+// the test platform's hang dump fires when no test has ended for the slowest
+// run, writes a dump and a log naming the tests in flight, and stops the run.
+// The limits are in TestLimits, below the jobs.
+//
+// --skip-image is passed to the release-sbom job alone (#333): where Syft is
+// not installed, it checks a proposed descriptor's every line but the image's,
+// and says so. It is refused in CI.
+//
 // Exit codes: 0 all jobs passed, 1 a job failed, 2 could not run.
 //
 // See docs/adr/0036-containerised-development.md.
@@ -42,6 +55,7 @@ Directory.SetCurrentDirectory(repositoryRoot);
 List<string> only = [];
 List<string> skip = [];
 bool list = false;
+bool skipImage = false;
 string? baseRef = null;
 
 string[] arguments = args;
@@ -60,6 +74,9 @@ for (int i = 0; i < arguments.Length; i++)
             break;
         case "--base" when i + 1 < arguments.Length:
             baseRef = arguments[++i];
+            break;
+        case "--skip-image":
+            skipImage = true;
             break;
         default:
             break;
@@ -183,6 +200,11 @@ List<(string Name, string Description, Func<int> Run)> jobs =
     ("release-fixtures", "the release validator fails each of its fixtures, for its own reason",
         () => Run("dotnet", ["run", "eng/release.cs", "--", "--fixtures", "tests/fixtures/releases"])),
 
+    // #358: a descriptor main holds is closed, tagged or not; the verdict is
+    // the same with every tag, some and none (tests/fixtures/release-closed/README.md).
+    ("release-closed-fixtures", "a landed descriptor is closed whether or not its tag exists: a branch's ADRs go to the next release, an edit is refused, and tags change no verdict",
+        () => Run("dotnet", ["run", "eng/release.cs", "--", "--closed-fixtures"])),
+
     // ADR 0225, amended 2026-11-06: a descriptor's sbom line is the generated
     // SBOM's, the Web UI bundle's asset line among them.
     ("sbom-fixtures", "the descriptor's sbom lines are held to the generated SBOMs: a matching digest passes, a differing or missing one is refused",
@@ -279,6 +301,17 @@ List<(string Name, string Description, Func<int> Run)> jobs =
     // CLI ships; the image's needs its base scanned, which publish.yml does.
     ("sbom", "an SBOM per shipped artefact, from the locked restore, byte-identical when written twice",
         Sbom),
+
+    // #333: a proposed descriptor's sbom lines against the SBOMs of the merge
+    // with main, as the pull request's CI will build them. ci.yml's build job
+    // runs the same script, with Syft.
+    ("release-sbom", "a proposed descriptor's sbom lines are the SBOMs generated from its merge with main, at its version and date",
+        () => Run("dotnet", Args("run", "eng/release-sbom.cs", baseRef is null && !skipImage ? null : "--", baseRef is null ? null : "--base", baseRef, skipImage ? "--skip-image" : null))),
+
+    // Its failure paths: stale against main, a conflict, Syft missing, and
+    // --skip-image in CI (tests/fixtures/release-sbom-merge/README.md).
+    ("release-sbom-merge-fixtures", "the release-sbom job refuses a descriptor stale against main, a conflict with main, a missing Syft and --skip-image in CI, and passes one current against main",
+        () => Run("dotnet", ["run", "eng/release-sbom.cs", "--", "--fixtures"])),
 
     ("build", "build with warnings as errors",
         () => Run("dotnet", ["build", "Varve.slnx", "--configuration", "Release", "--no-restore"])),
@@ -404,7 +437,14 @@ List<(string Name, string Description, Func<int> Run)> jobs =
         () => Run("dotnet", ["build", "tools/repo-standard/RepoStandard.slnx", "--configuration", "Release"])),
 
     ("repo-standard-test", "repo-standard: recorded exchanges, round trip, the rest",
-        () => Run("dotnet", ["test", "--project", "tools/repo-standard/tests/RepoStandard.Tests/RepoStandard.Tests.csproj", "--configuration", "Release"])),
+        () => RunTest("repo-standard-test", "tools/repo-standard/tests/RepoStandard.Tests/RepoStandard.Tests.csproj",
+            Path.Combine(repositoryRoot, "artifacts", "test-results", "RepoStandard.Tests"), TestLimits.For("RepoStandard.Tests"), []).ExitCode),
+
+    // The limits' failure paths, on every run (#405,
+    // tests/fixtures/test-limits/README.md): a test that stalls is dumped and
+    // named, and tests that crawl past the limit are stopped and called slow.
+    ("test-limit-fixtures", "a stalled test is dumped and named within its limit, and a run that crawls past its limit is stopped, called slow and not stalled, with its slowest tests named",
+        TestLimitFixtures),
 
     ("conformance", "the W3C suites, gated by the ratchet",
         Conformance),
@@ -507,7 +547,248 @@ return 0;
 // --- jobs ------------------------------------------------------------------
 
 int Test(string project) =>
-    Run("dotnet", ["test", "--project", $"tests/{project}/{project}.csproj", "--configuration", "Release"]);
+    RunTest($"test of {project}", $"tests/{project}/{project}.csproj",
+        Path.Combine(repositoryRoot, "artifacts", "test-results", project), TestLimits.For(project), []).ExitCode;
+
+// One test project, under its limit (#405). The results directory is emptied
+// first, so a hang log in it is this run's. The run's console is read as it
+// goes: a test that ended is kept with its time, and not echoed, so the log
+// stays as short as it was; everything else is echoed.
+//
+// What it returns: the run's exit code, or 1 when it was stopped at its limit
+// or its hang dump fired. Stopped says which of those happened, for a job that
+// otherwise ignores the exit code.
+(int ExitCode, bool Stopped) RunTest(string label, string project, string results, TestLimit limit, string[] extra)
+{
+    if (Directory.Exists(results))
+    {
+        Directory.Delete(results, recursive: true);
+    }
+
+    List<string> arguments =
+    [
+        "test", "--project", project, "--configuration", "Release",
+        "--report-trx", "--results-directory", results,
+        "--hangdump", "--hangdump-timeout", limit.HangDump,
+        "--output", "detailed",
+    ];
+
+    if (!limit.FullDump)
+    {
+        arguments.AddRange(["--hangdump-type", "Mini"]);
+    }
+
+    arguments.AddRange(extra);
+
+    ProcessStartInfo startInfo = new()
+    {
+        FileName = "dotnet",
+        WorkingDirectory = repositoryRoot,
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+    };
+
+    foreach (string argument in arguments)
+    {
+        startInfo.ArgumentList.Add(argument);
+    }
+
+    Console.WriteLine($"$ dotnet {string.Join(' ', arguments)}");
+    Console.WriteLine($"  limit {limit.Limit.TotalMinutes:0.##} min, hang dump after {limit.HangDump} with no test ending ({limit.From})");
+
+    List<(string Name, TimeSpan Duration)> ended = [];
+    System.Text.RegularExpressions.Regex endedLine = new(@"^(passed|failed|skipped) (?<name>.+) \((?<duration>[0-9hms <]+)\)$");
+    bool afterEnded = false;
+
+    using Process process = Process.Start(startInfo)
+        ?? throw new InvalidOperationException("Could not start 'dotnet'.");
+
+    process.OutputDataReceived += (_, line) =>
+    {
+        if (line.Data is null)
+        {
+            return;
+        }
+
+        System.Text.RegularExpressions.Match match = endedLine.Match(line.Data);
+        if (match.Success)
+        {
+            lock (ended)
+            {
+                ended.Add((match.Groups["name"].Value, ParseDuration(match.Groups["duration"].Value)));
+            }
+
+            afterEnded = true;
+            if (!line.Data.StartsWith("failed ", StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+        else if (afterEnded && line.Data.StartsWith("  from ", StringComparison.Ordinal))
+        {
+            return;
+        }
+        else
+        {
+            afterEnded = false;
+        }
+
+        Console.WriteLine(line.Data);
+    };
+    process.BeginOutputReadLine();
+
+    bool exited = process.WaitForExit(limit.Limit);
+    if (!exited)
+    {
+        process.Kill(entireProcessTree: true);
+    }
+
+    process.WaitForExit();
+
+    List<string> hangLogs = Directory.Exists(results)
+        ? [.. Directory.EnumerateFiles(results, "*_hang.log", SearchOption.AllDirectories).Order(StringComparer.Ordinal)]
+        : [];
+    List<string> dumps = Directory.Exists(results)
+        ? [.. Directory.EnumerateFiles(results, "*.dmp", SearchOption.AllDirectories).Order(StringComparer.Ordinal)]
+        : [];
+
+    if (hangLogs.Count > 0)
+    {
+        Console.Error.WriteLine($"FAIL: {label}: no test ended for {limit.HangDump}, so the hang dump stopped the run. In flight, with how long each had run:");
+        foreach (string entry in hangLogs.SelectMany(File.ReadAllLines).Select(static l => l.Trim()).Where(static l => l.Length > 0).Distinct(StringComparer.Ordinal))
+        {
+            Console.Error.WriteLine($"      {entry}");
+        }
+
+        foreach (string dump in dumps)
+        {
+            Console.Error.WriteLine($"      dump: {Path.GetRelativePath(repositoryRoot, dump)}");
+        }
+
+        return (1, true);
+    }
+
+    if (!exited)
+    {
+        Console.Error.WriteLine($"FAIL: {label} ran past its limit of {limit.Limit.TotalMinutes:0.##} min and was stopped. No test was quiet for {limit.HangDump}, so it was slow, not stalled.");
+        List<(string Name, TimeSpan Duration)> slowest;
+        lock (ended)
+        {
+            slowest = [.. ended.OrderByDescending(static e => e.Duration).Take(10)];
+        }
+
+        if (slowest.Count == 0)
+        {
+            Console.Error.WriteLine("      No test had finished.");
+        }
+        else
+        {
+            Console.Error.WriteLine($"      {ended.Count} test(s) had finished; the slowest:");
+            foreach ((string name, TimeSpan duration) in slowest)
+            {
+                Console.Error.WriteLine($"      {duration.TotalSeconds,8:F1} s  {name}");
+            }
+        }
+
+        return (1, true);
+    }
+
+    return (process.ExitCode, false);
+}
+
+// The test platform's durations: "1h 02m 03s 004ms", "1m 05s 000ms", "10ms", "< 1ms".
+static TimeSpan ParseDuration(string text)
+{
+    TimeSpan total = TimeSpan.Zero;
+    foreach (System.Text.RegularExpressions.Match part in System.Text.RegularExpressions.Regex.Matches(text, @"(?<n>\d+)(?<unit>ms|h|m|s)"))
+    {
+        double n = double.Parse(part.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        total += part.Groups["unit"].Value switch
+        {
+            "h" => TimeSpan.FromHours(n),
+            "m" => TimeSpan.FromMinutes(n),
+            "s" => TimeSpan.FromSeconds(n),
+            _ => TimeSpan.FromMilliseconds(n),
+        };
+    }
+
+    return total;
+}
+
+// The fixture project, under limits of seconds so the job is quick: a stall
+// must be dumped and named well inside its limit, and a crawl must be stopped
+// at its limit and called slow, naming what finished. In each case no test
+// process may be left running.
+int TestLimitFixtures()
+{
+    const string project = "tests/fixtures/test-limits/Varve.TestLimits.Fixture.Tests/Varve.TestLimits.Fixture.Tests.csproj";
+    string results = Path.Combine(repositoryRoot, "artifacts", "test-results", "test-limit-fixtures");
+
+    if (Run("dotnet", ["build", project, "--configuration", "Release"]) != 0)
+    {
+        return 2;
+    }
+
+    bool ok = true;
+
+    void Expect(bool condition, string what)
+    {
+        Console.WriteLine($"{(condition ? "ok  " : "FAIL")} {what}");
+        ok &= condition;
+    }
+
+    // A stall: one test that sleeps for ten minutes, a limit of 90 seconds,
+    // and a hang dump after 20.
+    TextWriter error = Console.Error;
+    StringWriter stallError = new();
+    Console.SetError(stallError);
+    Stopwatch stall = Stopwatch.StartNew();
+    (int stallExit, bool stallStopped) = RunTest("the stall fixture", project, Path.Combine(results, "stall"),
+        new TestLimit(TimeSpan.FromSeconds(90), "20s", "a fixture", FullDump: false), ["--filter-class", "Varve.TestLimits.Fixture.Tests.Stall"]);
+    stall.Stop();
+    Console.SetError(error);
+    Console.Error.Write(stallError.ToString());
+
+    Expect(stallExit != 0 && stallStopped, $"the stall failed the job (exit {stallExit})");
+    Expect(stall.Elapsed < TimeSpan.FromSeconds(90), $"within its limit of 90 s ({stall.Elapsed.TotalSeconds:F0} s)");
+    Expect(stallError.ToString().Contains("Varve.TestLimits.Fixture.Tests.Stall.SleepsPastTheLimit", StringComparison.Ordinal), "the failure names Stall.SleepsPastTheLimit");
+    Expect(Directory.Exists(Path.Combine(results, "stall")) && Directory.EnumerateFiles(Path.Combine(results, "stall"), "*.dmp", SearchOption.AllDirectories).Any(), "a dump was written");
+    Expect(!FixtureProcessRunning(), "no test process is left");
+
+    // A crawl: ten tests of 6 to 8 seconds each, a limit of 30 seconds, and
+    // a hang dump after 20, which no single test reaches.
+    StringWriter slowError = new();
+    Console.SetError(slowError);
+    Stopwatch slow = Stopwatch.StartNew();
+    (int slowExit, bool slowStopped) = RunTest("the slow fixture", project, Path.Combine(results, "slow"),
+        new TestLimit(TimeSpan.FromSeconds(30), "20s", "a fixture", FullDump: false), ["--filter-class", "Varve.TestLimits.Fixture.Tests.Slow"]);
+    slow.Stop();
+    Console.SetError(error);
+    Console.Error.Write(slowError.ToString());
+
+    Expect(slowExit != 0 && slowStopped, $"the crawl failed the job (exit {slowExit})");
+    Expect(slow.Elapsed < TimeSpan.FromSeconds(45), $"at its limit of 30 s ({slow.Elapsed.TotalSeconds:F0} s)");
+    Expect(slowError.ToString().Contains("slow, not stalled", StringComparison.Ordinal), "the failure says slow, not stalled");
+    Expect(System.Text.RegularExpressions.Regex.IsMatch(slowError.ToString(), @"\d+\.\d s  Varve\.TestLimits\.Fixture\.Tests\.Slow\.Crawl0\d"), "it names the slowest tests that finished, with their times");
+    Expect(!Directory.Exists(Path.Combine(results, "slow")) || !Directory.EnumerateFiles(Path.Combine(results, "slow"), "*.dmp", SearchOption.AllDirectories).Any(), "no dump was written: nothing stalled");
+    Expect(!FixtureProcessRunning(), "no test process is left");
+
+    Console.WriteLine(ok ? "ok  every test-limit fixture gives its verdict" : "FAIL: a test-limit fixture did not give its verdict");
+    return ok ? 0 : 1;
+}
+
+static bool FixtureProcessRunning() =>
+    Process.GetProcesses().Any(static p =>
+    {
+        try
+        {
+            return p.ProcessName.Contains("Varve.TestLimits", StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    });
 
 int Conformance()
 {
@@ -528,14 +809,13 @@ int Conformance()
     // the baseline is allowed to fail while it is being worked on. The ratchet
     // is what gates, and it fails on a regression, on a case that vanished, and
     // on an exemption with no justification.
-    Run("dotnet",
-    [
-        "test",
-        "--project", "tests/Varve.Conformance.Tests/Varve.Conformance.Tests.csproj",
-        "--configuration", "Release",
-        "--report-trx",
-        "--results-directory", conformanceResults,
-    ]);
+    // A run stopped at its limit, or by its hang dump, is not a result the
+    // ratchet can judge, and fails the job (#405).
+    if (RunTest("conformance", "tests/Varve.Conformance.Tests/Varve.Conformance.Tests.csproj", conformanceResults,
+        TestLimits.For("Varve.Conformance.Tests"), []).Stopped)
+    {
+        return 1;
+    }
 
     return Run("dotnet", ["run", "eng/ratchet.cs", "--", conformanceResults, "--label", "local"]);
 }
@@ -747,4 +1027,33 @@ static string FindRepositoryRoot()
     }
 
     throw new InvalidOperationException("Could not find the repository root (no Varve.slnx above the current directory).");
+}
+
+// A test job's limit and its hang dump's timeout (#405).
+sealed record TestLimit(TimeSpan Limit, string HangDump, string From, bool FullDump);
+
+// Each test job's limit: three times its slowest green run in the pipeline
+// job since #399's fix (19 runs, 2026-11-26 to 2026-12-08), rounded up to 5
+// minutes, and never under 10. The hang dump fires when no test has ended for
+// the slowest run, rounded up to a minute, and never under 2: the timer
+// restarts each time a test ends, so no green run was ever quiet that long.
+// A job's time includes its build. Only the store suite needs more than the
+// floor; it keeps the full dump it has in ci.yml (#126).
+static class TestLimits
+{
+    static readonly TimeSpan Floor = TimeSpan.FromMinutes(10);
+
+    static readonly Dictionary<string, TestLimit> Measured = new(StringComparer.Ordinal)
+    {
+        ["Varve.Store.Tests"] = new(TimeSpan.FromMinutes(20), "6m", "3 x 338 s, run 45783037997", FullDump: true),
+        ["Varve.Server.Tests"] = new(Floor, "2m", "3 x 107 s, run 46001335906, under the floor", FullDump: false),
+        ["Varve.Rec.Tests"] = new(Floor, "2m", "3 x 78 s, run 48026926853, under the floor", FullDump: false),
+        ["Varve.Inference.Tests"] = new(Floor, "2m", "3 x 73 s, run 46001335906, under the floor", FullDump: false),
+        ["Varve.Analyzers.Tests"] = new(Floor, "2m", "3 x 69 s, run 46001335906, under the floor", FullDump: false),
+    };
+
+    public static TestLimit For(string project) =>
+        Measured.TryGetValue(project, out TestLimit? limit)
+            ? limit
+            : new(Floor, "2m", "every green run under 60 s: the floor", FullDump: false);
 }

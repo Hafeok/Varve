@@ -219,7 +219,8 @@ public class IncrementalEqualsFromScratchTests
     private static void Beneath(InferenceProfile profile, string strategyName, Gen<(RdfTerm S, RdfTerm P, RdfTerm O)> triple, string? seed)
     {
         Retraction strategy = Strategies.Named(strategyName);
-        Gen.Select(triple.Array[0, 8], History(triple)).Sample(sample =>
+        Gen<((RdfTerm S, RdfTerm P, RdfTerm O)[], (int Seed, (RdfTerm S, RdfTerm P, RdfTerm O)[][] Commits))> gen = Gen.Select(triple.Array[0, 8], History(triple));
+        void Assert1(((RdfTerm S, RdfTerm P, RdfTerm O)[], (int Seed, (RdfTerm S, RdfTerm P, RdfTerm O)[][] Commits)) sample)
         {
             Terms terms = new();
             Program program = Program.Of(profile, terms);
@@ -262,7 +263,16 @@ public class IncrementalEqualsFromScratchTests
                 Assert.True(expected.SetEquals(actual), $"{profile}, {strategy}: missing {expected.Except(actual).Count()}, extra {actual.Except(expected).Count()}");
                 Assert.True(frozen.SetEquals(beneath.All), "the TBox closure beneath changed");
             }
-        }, seed: seed, iter: seed is not null ? 1 : Long ? 100 : 15, threads: 1);
+        }
+
+        if (seed is not null)
+        {
+            gen.Sample(Assert1, seed: seed, iter: 1, threads: 1);
+        }
+        else
+        {
+            Seeded.Sample(gen, Assert1, Long ? 100 : 15, $"{nameof(a_closure_over_a_tbox_beneath_equals_from_scratch_at_every_commit)}({profile}, {strategyName})");
+        }
     }
 
     /// <summary>The naive oracle recomputes a whole closure per round, so its OWL 2 RL case runs fewer histories.</summary>
@@ -286,11 +296,11 @@ public class IncrementalEqualsFromScratchTests
         Holds(profile, strategy, profile == InferenceProfile.Rdfs ? Triple : OwlTriple, Commits);
 
     private static void Holds(InferenceProfile profile, Retraction strategy, Gen<(RdfTerm S, RdfTerm P, RdfTerm O)> triple, int commits) =>
-        History(triple, commits)
-            .Sample(
-                history => Check(profile, strategy, history.Seed, history.Commits),
-                iter: profile == InferenceProfile.Owl2Rl && strategy == Retraction.FromScratch ? NaiveHistories : Histories,
-                threads: 1);
+        Seeded.Sample(
+            History(triple, commits),
+            history => Check(profile, strategy, history.Seed, history.Commits),
+            profile == InferenceProfile.Owl2Rl && strategy == Retraction.FromScratch ? NaiveHistories : Histories,
+            $"{profile}, {strategy}, {commits} commits");
 
     private static HashSet<Fact> FromScratchOver(Program program, Fact[] tbox, HashSet<Fact> data)
     {

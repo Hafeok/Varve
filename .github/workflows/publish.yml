@@ -63,6 +63,7 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 65
 
     # A pull request from a fork gets no OIDC token, so its dry run could not
     # attest anything; it is not run.
@@ -140,8 +141,9 @@ jobs:
       - name: Plan
         # What is released, after the restore (MinVer's version needs MinVer
         # restored) and before the build. At a tag, the tag's version and descriptor. In a
-        # dry run, the one pending descriptor (no tag yet), as its landing
-        # would cut it; with none pending, the version MinVer gives the head,
+        # dry run, the one proposed descriptor (#358: one main does not hold,
+        # eng/release.cs --proposed, never judged by a tag), as its landing
+        # would cut it; with none proposed, the version MinVer gives the head,
         # created at its time, with no descriptor to check. MinVerVersionOverride
         # makes every build and pack of this job, and the image's, that
         # version, so the packages and the SBOMs they embed agree with the
@@ -154,9 +156,8 @@ jobs:
             tag="$GITHUB_REF_NAME"
           else
             tag=""
-            for descriptor in releases/v*.yaml; do
-              candidate=$(basename "$descriptor" .yaml)
-              if ! git rev-parse -q --verify "refs/tags/$candidate" > /dev/null; then tag="$candidate"; fi
+            for descriptor in $(dotnet run eng/release.cs -- --proposed); do
+              tag=$(basename "$descriptor" .yaml)
             done
           fi
           if [ -n "$tag" ]; then
@@ -191,74 +192,94 @@ jobs:
         run: dotnet build Varve.slnx --configuration Release --no-restore
 
       - name: Test the analyzers
-        run: dotnet test --project tests/Varve.Analyzers.Tests/Varve.Analyzers.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Analyzers.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Analyzers.Tests/Varve.Analyzers.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Analyzers.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Iri
-        run: dotnet test --project tests/Varve.Iri.Tests/Varve.Iri.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Iri.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Iri.Tests/Varve.Iri.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Iri.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Rdf
-        run: dotnet test --project tests/Varve.Rdf.Tests/Varve.Rdf.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Rdf.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Rdf.Tests/Varve.Rdf.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Rdf.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Turtle
-        run: dotnet test --project tests/Varve.Turtle.Tests/Varve.Turtle.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Turtle.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Turtle.Tests/Varve.Turtle.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Turtle.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.RdfXml
-        run: dotnet test --project tests/Varve.RdfXml.Tests/Varve.RdfXml.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.RdfXml.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.RdfXml.Tests/Varve.RdfXml.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.RdfXml.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.JsonLd
-        run: dotnet test --project tests/Varve.JsonLd.Tests/Varve.JsonLd.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.JsonLd.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.JsonLd.Tests/Varve.JsonLd.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.JsonLd.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Delta
-        run: dotnet test --project tests/Varve.Delta.Tests/Varve.Delta.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Delta.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Delta.Tests/Varve.Delta.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Delta.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Store
         # #126: the build job's Ubuntu limit and hang dump, for the same suite.
-        timeout-minutes: 12
-        run: dotnet test --project tests/Varve.Store.Tests/Varve.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Store.Tests --hangdump --hangdump-timeout 10m
+        timeout-minutes: 20
+        run: dotnet test --project tests/Varve.Store.Tests/Varve.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Store.Tests --hangdump --hangdump-timeout 7m
 
       - name: Test Varve.Xsd
-        run: dotnet test --project tests/Varve.Xsd.Tests/Varve.Xsd.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Xsd.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Xsd.Tests/Varve.Xsd.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Xsd.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Sparql
-        run: dotnet test --project tests/Varve.Sparql.Tests/Varve.Sparql.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Sparql.Tests/Varve.Sparql.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Sparql.Results
-        run: dotnet test --project tests/Varve.Sparql.Results.Tests/Varve.Sparql.Results.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Results.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Sparql.Results.Tests/Varve.Sparql.Results.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Results.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Sparql.Evaluation
-        run: dotnet test --project tests/Varve.Sparql.Evaluation.Tests/Varve.Sparql.Evaluation.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Evaluation.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Sparql.Evaluation.Tests/Varve.Sparql.Evaluation.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Evaluation.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Sparql.Store
-        run: dotnet test --project tests/Varve.Sparql.Store.Tests/Varve.Sparql.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Store.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Sparql.Store.Tests/Varve.Sparql.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Store.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Derivation
-        run: dotnet test --project tests/Varve.Derivation.Tests/Varve.Derivation.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Derivation.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Derivation.Tests/Varve.Derivation.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Derivation.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Sparql.Entailment
-        run: dotnet test --project tests/Varve.Sparql.Entailment.Tests/Varve.Sparql.Entailment.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Entailment.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Sparql.Entailment.Tests/Varve.Sparql.Entailment.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Sparql.Entailment.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Inference
-        # Three times the slowest green run of this step that is not #399's slow
-        # case (#405); about 15 once #409 has landed.
-        timeout-minutes: 45
-        run: dotnet test --project tests/Varve.Inference.Tests/Varve.Inference.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Tests
+        # #405: three times the slowest green run since #399's fix (1.25 min,
+        # run 46360931304), rounded up to 5 minutes, with the floor of 10.
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Inference.Tests/Varve.Inference.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Inference.Store
-        run: dotnet test --project tests/Varve.Inference.Store.Tests/Varve.Inference.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Store.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Inference.Store.Tests/Varve.Inference.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Inference.Store.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Shacl
-        run: dotnet test --project tests/Varve.Shacl.Tests/Varve.Shacl.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Shacl.Tests/Varve.Shacl.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Shacl.Sparql
-        run: dotnet test --project tests/Varve.Shacl.Sparql.Tests/Varve.Shacl.Sparql.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Sparql.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Shacl.Sparql.Tests/Varve.Shacl.Sparql.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Sparql.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Shacl.Store
-        run: dotnet test --project tests/Varve.Shacl.Store.Tests/Varve.Shacl.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Store.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Shacl.Store.Tests/Varve.Shacl.Store.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Shacl.Store.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Test Varve.Classification
-        run: dotnet test --project tests/Varve.Classification.Tests/Varve.Classification.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Classification.Tests
+        timeout-minutes: 10
+        run: dotnet test --project tests/Varve.Classification.Tests/Varve.Classification.Tests.csproj --configuration Release --report-trx --results-directory ${{ github.workspace }}/artifacts/test-results/Varve.Classification.Tests --hangdump --hangdump-timeout 2m --hangdump-type Mini
 
       - name: Run the W3C suites
+        timeout-minutes: 10
         continue-on-error: true
         run: >
           dotnet test
@@ -266,6 +287,9 @@ jobs:
           --configuration Release
           --report-trx
           --results-directory ${{ github.workspace }}/artifacts/conformance
+          --hangdump
+          --hangdump-timeout 2m
+          --hangdump-type Mini
 
       - name: Ratchet
         run: dotnet run eng/ratchet.cs -- ${{ github.workspace }}/artifacts/conformance --label publish
@@ -422,8 +446,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-publish
-          path: ${{ github.workspace }}/artifacts/test-results
+          path: |
+            ${{ github.workspace }}/artifacts/test-results
+            !${{ github.workspace }}/artifacts/test-results/**/*.dmp
           if-no-files-found: warn
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-publish
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # One SBOM attestation per package (ADR 0224 point 3): the SBOM the package
   # embeds, on the package's digest.
@@ -865,6 +908,7 @@ jobs:
     name: web ui bundle, attested
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     permissions:
       contents: read
@@ -910,6 +954,7 @@ jobs:
           exit 1
 
       - name: Test in headless Chromium
+        timeout-minutes: 10
         env:
           VARVE_CHROME: ${{ vars.VARVE_CHROME || '/usr/bin/google-chrome' }}
           VARVE_WEBUI: ${{ runner.temp }}/webui/wwwroot
@@ -919,6 +964,9 @@ jobs:
           dotnet test
           --project tests/Varve.WebUi.Browser.Tests/Varve.WebUi.Browser.Tests.csproj
           --configuration Release
+          --hangdump
+          --hangdump-timeout 3m
+          --hangdump-type Mini
 
       - name: Zip the bundle
         id: zip
@@ -1000,6 +1048,23 @@ jobs:
           name: webui-zip
           path: ${{ steps.zip.outputs.path }}
           if-no-files-found: error
+
+      - name: Upload the hang dumps
+        # #405: a stalled test's dump, and the log naming the tests in flight,
+        # on failure only. Kept 7 days and never committed.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-dumps-webui
+          path: |
+            ${{ github.workspace }}/artifacts/test-results/**/*.dmp
+            ${{ github.workspace }}/artifacts/test-results/**/*_hang.log
+            ${{ github.workspace }}/tests/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/tests/**/TestResults/**/*_hang.log
+            ${{ github.workspace }}/samples/**/TestResults/**/*.dmp
+            ${{ github.workspace }}/samples/**/TestResults/**/*_hang.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The release's assets (ADR 0224 points 3 and 6): every SBOM, the VEX
   # document, the packages exactly as they were attested (nuget.org adds its

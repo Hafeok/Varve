@@ -19,6 +19,7 @@
     <PackageReference Include="bunit" />
     <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
   </ItemGroup>
 
 </Project>

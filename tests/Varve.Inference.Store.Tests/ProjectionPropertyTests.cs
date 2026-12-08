@@ -53,7 +53,8 @@ public class ProjectionPropertyTests
     [InlineData(InferenceProfile.Rdfs, 640L)]
     [InlineData(InferenceProfile.Owl2Rl, 640L)]
     public void every_read_at_every_position_is_the_closure_of_that_position(InferenceProfile profile, long historyBytes) =>
-        History.Sample(commits => Check(profile, historyBytes, commits).GetAwaiter().GetResult(), iter: Histories, threads: 1);
+        Seeded.Sample(History, commits => Check(profile, historyBytes, commits).GetAwaiter().GetResult(), Histories,
+            $"{nameof(every_read_at_every_position_is_the_closure_of_that_position)}({profile}, {historyBytes})");
 
     /// <summary>A cross-graph binding's rows (ADR 0190 point 6), each placed by its minimal premise sets.</summary>
     [Theory]
@@ -61,7 +62,8 @@ public class ProjectionPropertyTests
     [InlineData(InferenceProfile.Rdfs, 640L)]
     [InlineData(InferenceProfile.Owl2Rl, 32L << 20)]
     public void a_cross_graph_bindings_reads_place_each_row_by_its_minimal_premise_sets(InferenceProfile profile, long historyBytes) =>
-        History.Sample(commits => Check(profile, historyBytes, commits, crossGraph: true).GetAwaiter().GetResult(), iter: Histories, threads: 1);
+        Seeded.Sample(History, commits => Check(profile, historyBytes, commits, crossGraph: true).GetAwaiter().GetResult(), Histories,
+            $"{nameof(a_cross_graph_bindings_reads_place_each_row_by_its_minimal_premise_sets)}({profile}, {historyBytes})");
 
     private static async Task Check(InferenceProfile profile, long historyBytes, (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits, bool crossGraph = false)
     {
