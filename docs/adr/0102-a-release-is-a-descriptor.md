@@ -481,7 +481,7 @@ ruling.
 
 ## Amendment, 2026-12-08 — a descriptor main holds is closed
 
-Filed by a cloud session for #358, unaccepted until the maintainer accepts it
+Filed by a cloud session for #358, and accepted by the maintainer on 2026-12-08
 (ADR 0066). Decided by the maintainer on the plan for #358.
 
 **What happened.** `v0.1.0-preview.22`'s descriptor landed on `main` at
@@ -575,4 +575,4 @@ with none, and gives the same verdict each time.
 - Cutting the tag in the landing, so that there is no gap at all, is #429.
 
 **The ledger.** The ruling of this block is `ADescriptorMainHoldsIsClosed`,
-unaccepted until the maintainer accepts it.
+accepted by the maintainer on 2026-12-08.
