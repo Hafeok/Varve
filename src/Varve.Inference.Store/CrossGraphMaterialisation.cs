@@ -30,7 +30,7 @@ namespace Varve.Inference.Store;
 /// </para>
 /// <para>
 /// A data commit updates the merge incrementally, and the premise sets from
-/// its delta (<see cref="PremiseSets.Update"/>), which answers the facts
+/// its delta (<see cref="PremiseSets.Update(IReadOnlySet{Fact}, IEnumerable{ValueTuple{Fact, DataGraphIndex}}, IEnumerable{ValueTuple{Fact, DataGraphIndex}})"/>), which answers the facts
 /// whose sets changed: only their rows may have moved. Explaining a row closes only the graphs of its set, so that
 /// no proof draws on a graph outside it.
 /// </para>

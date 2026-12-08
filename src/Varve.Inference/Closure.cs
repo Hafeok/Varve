@@ -188,7 +188,7 @@ public sealed partial class Closure
         UnreadListsOf(profile, terms, tboxGraph, tbox, graphs, merge: false);
 
     /// <summary>
-    /// As <see cref="UnreadListsOf"/>, as a cross-graph merge reads them:
+    /// As <see cref="UnreadListsOf(InferenceProfile, IInferenceTerms, TermHandle, IReadOnlyCollection{Fact}, IReadOnlyDictionary{TermHandle, List{Fact}})"/>, as a cross-graph merge reads them:
     /// each data graph's lists within that graph and the TBox, a list that
     /// goes on in another graph unread as <see cref="UnreadListReason.SpansGraphs"/>.
     /// </summary>
@@ -270,12 +270,6 @@ public sealed partial class Closure
     // What the reading of the lists has taken from the budget: a working entry a statement read.
     private long _listCharge;
 
-    /// <summary>
-    /// Reads the lists from <paramref name="statements"/>, this closure's
-    /// explicit list statements, with the TBox closure's beneath, charging
-    /// the budget a working entry a statement before the reading is made.
-    /// </summary>
-    /// <exception cref="ClosureLimitExceededException">The reading would pass the budget.</exception>
     /// <summary>
     /// Makes this closure, a cross-graph merge's, read each data graph's
     /// lists from that graph's statements and the TBox's alone, never across
@@ -386,6 +380,12 @@ public sealed partial class Closure
     // A merge's reading of its lists for the next delta, read per graph and not yet in force.
     private AssertedLists? _stagedLists;
 
+    /// <summary>
+    /// Reads the lists from <paramref name="statements"/>, this closure's
+    /// explicit list statements, with the TBox closure's beneath, charging
+    /// the budget a working entry a statement before the reading is made.
+    /// </summary>
+    /// <exception cref="ClosureLimitExceededException">The reading would pass the budget.</exception>
     private AssertedLists ReadLists(IReadOnlyCollection<Fact> statements)
     {
         ListTerms list = Program.List!.Value;

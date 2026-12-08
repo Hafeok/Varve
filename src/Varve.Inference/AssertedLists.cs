@@ -328,11 +328,11 @@ internal sealed class AssertedLists
         statement.Predicate.Value == list.First.Value || statement.Predicate.Value == list.Rest.Value;
 
     /// <summary>
-    /// The list from <paramref name="head"/>, its cells in order, into
-    /// <paramref name="path"/>: false when the head is neither <c>rdf:nil</c>
-    /// nor a read cell, or a cell's statements are not yet among
-    /// <paramref name="facts"/>, as while a rebuild inserts them again: an
-    /// instance is only ever one whose premises are all held.
+    /// The lists from <paramref name="head"/>, each its cells in order: none
+    /// when the head is neither <c>rdf:nil</c> nor a read cell, or a cell's
+    /// statements are not yet among <paramref name="facts"/>, as while a
+    /// rebuild inserts them again: an instance is only ever one whose
+    /// premises are all held.
     /// </summary>
     internal IEnumerable<List<Cell>> Paths(TermHandle head, FactSet facts)
     {
