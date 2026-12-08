@@ -183,10 +183,28 @@ is most of the sample's run.
 
 So a sample names the graph that holds the pinned vocabulary, and its state
 leaves that graph out. Everything else in the head is written as before,
-and the state is validated against REC 4 as before (point 8). The graph is
-not left unchecked: it is loaded from `testdata/rec/<tag>/`, whose tag and
-files `samples/learn/rec.pin` and `Varve.Learn.Tests` hold to the release,
-and a change to it fails the sample's own load, since the shapes gate
-refuses a shapes graph that does not load.
+and the state is validated against REC 4 as before (point 8).
+
+**What holds the omitted graph true.** A test, not the load alone:
+- The sample prints a section `vocabulary`: how many statements the graph
+  holds, and the SHA-256 of their canonical N-Quads (RDFC-1.0) as triples,
+  read from its dataset's head after its last commit
+  (`samples/learn/Shared/Rec/Gated.cs`, `ShowVocabulary`). The learn gate
+  holds the section to `expected/vocabulary.txt`, as any other (point 3).
+- `tests/Varve.Learn.Tests/RecVocabularyTests.cs`,
+  `The_rec_graph_is_the_pinned_files`, computes the same two lines from the
+  pinned files: the tag `samples/learn/rec.pin` names, `rec.ttl`,
+  `Brick+patches.ttl` and `recimports.ttl` under `testdata/rec/<tag>/`, and
+  `testdata/rec/gate/composition.ttl`, read as one RDF merge with each
+  file's blank nodes its own, as the samples read them. It fails when they
+  differ from any sample's `expected/vocabulary.txt`, and when a sample that
+  sets `VarveLearnRec` has none.
+- `The_pinned_rec_tag_is_the_vendored_one` holds those files to the release,
+  by `SHA256SUMS`.
+
+So `expected/state.nq` and the pinned files are together the whole dataset:
+the state gives every graph but `:rec`, and the graph `:rec` is, hash for
+hash, the pinned files. Today 55,126 statements, SHA-256
+`f6da618b0dbbd54e1af3396a65e85a822d6324a49538e6a82594af38624f8913`.
 
 **The ledger.** The ruling is `StateLeavesOutThePinnedVocabulary`.

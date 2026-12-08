@@ -64,6 +64,7 @@ Show.Section("open-shapes");
 CommitResult open = await SparqlUpdate.ExecuteAsync(dataset, SparqlParser.ParseUpdate(Show.File("open-shapes.ru")), new UpdateOptions());
 Console.WriteLine(open.Outcome);
 
+Gated.ShowVocabulary(dataset);
 Show.StateIfAsked(args, dataset, vocabulary: Gated.Rec);
 
 // A term as the store returned it: an IRI in angle brackets, a literal's lexical form and its datatype.

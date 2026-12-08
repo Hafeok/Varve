@@ -101,7 +101,13 @@ The plan is #411's description. The answer to it:
   - ADR 0249, amended and filed unaccepted: a sample's state leaves out the
     pinned vocabulary's graph, since with it chapter 3's state is 10 MB, 8 of
     them REC. Ruling `StateLeavesOutThePinnedVocabulary`. Chapter 3's state
-    is 1.8 MB.
+    is 1.8 MB. At the session user's request (2026-12-08), the amendment
+    names what holds the omitted graph true: each sample that loads REC
+    prints the graph's statement count and the SHA-256 of its canonical
+    N-Quads, and `RecVocabularyTests.The_rec_graph_is_the_pinned_files`
+    recomputes both from the pinned files (55,126 statements, `f6da618b…`).
+    Its failure path was run: a one-digit change to chapter 3's
+    `expected/vocabulary.txt` fails it, naming both hashes.
 - **Beside chapters 1 and 2.** Their Markdown is unchanged. The index lists
   chapters 3 to 6 and moves the term table's link below the chapter list,
   and the site's lede for the section reads "RDF and SPARQL for SQL

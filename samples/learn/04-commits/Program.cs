@@ -63,6 +63,7 @@ Console.WriteLine("rename-3-01:  " + second.Outcome + ", the head at position " 
 Show.Section("re-read");
 await DisplaysAsync(second.Position);
 
+Gated.ShowVocabulary(dataset);
 Show.StateIfAsked(args, dataset, vocabulary: Gated.Rec);
 
 void Level3()

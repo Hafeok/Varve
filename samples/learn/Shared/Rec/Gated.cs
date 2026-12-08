@@ -5,6 +5,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Varve.Rdf;
 using Varve.Shacl.Store;
@@ -72,5 +73,38 @@ internal static class Gated
                 throw new InvalidDataException(file + ": " + loaded.Outcome + " " + loaded.Reason);
             }
         }
+    }
+
+    /// <summary>
+    /// Prints the section <c>vocabulary</c>: how many statements the graph
+    /// <see cref="Rec"/> holds, and the SHA-256 of their canonical N-Quads
+    /// (RDFC-1.0) as triples. A sample's state leaves that graph out (ADR
+    /// 0249, as amended on 2026-11-25); <c>Varve.Learn.Tests</c> recomputes the
+    /// hash from the pinned REC files, so the state and the pinned files are
+    /// together the whole dataset.
+    /// </summary>
+    internal static void ShowVocabulary(Dataset dataset)
+    {
+        using DatasetView head = dataset.Pin();
+        InMemoryDatasetBuilder graph = new();
+        int statements = 0;
+        if (head.TryInternalise(Rec, out TermHandle rec))
+        {
+            using IQuadCursor quads = head.Match(TermHandle.None, TermHandle.None, TermHandle.None, GraphPattern.Named(rec));
+            while (quads.MoveNext())
+            {
+                Quad quad = quads.Current;
+                head.TryExternalise(quad.Subject, out RdfTerm? s);
+                head.TryExternalise(quad.Predicate, out RdfTerm? p);
+                head.TryExternalise(quad.Object, out RdfTerm? o);
+                graph.Add(s!, p!, o!);
+                statements++;
+            }
+        }
+
+        byte[] canonical = RdfCanonicaliser.Canonicalise(graph.ToDataset()).NQuads.ToArray();
+        Show.Section("vocabulary");
+        Console.WriteLine("the graph :rec holds " + statements.ToString(System.Globalization.CultureInfo.InvariantCulture) + " statements");
+        Console.WriteLine("SHA-256 of their canonical N-Quads: " + Convert.ToHexStringLower(SHA256.HashData(canonical)));
     }
 }
