@@ -17,7 +17,7 @@ touches `eng/land.cs`, `eng/agent-review.cs` or `eng/lib/Approvals.cs`.
 |---|---|---|
 | [#432](https://github.com/Hafeok/Varve/pull/432), `claude/landed-descriptor-closed-358` | A descriptor `main` holds is closed, tagged or not; `eng/release.cs --proposed`; nothing in the gate reads a tag; ADR 0102 amended | #358 |
 | [#433](https://github.com/Hafeok/Varve/pull/433), `claude/release-sbom-merge-333` | `eng/release-sbom.cs`: a proposed descriptor's SBOMs regenerated and checked against the merge with `main`, in `eng/ci.cs` and `ci.yml`; `--skip-image` | #333 |
-| PR405, `claude/test-step-limits-405` | A limit on every test step; `eng/ci.cs` stops a test at its limit and names it; a hang dump in every test project, at 2.5.1; ADR 0007 amended; seeded long properties | #405 |
+| [#435](https://github.com/Hafeok/Varve/pull/435), `claude/test-step-limits-405` | A limit on every test step; `eng/ci.cs` stops a test at its limit and names it; a hang dump in every test project, at 2.5.1; ADR 0007 amended; seeded long properties | #405 |
 
 #433 was cut from #432's head, because it uses `--proposed`. Until #432
 lands, #433's diff carries #432's commits.
