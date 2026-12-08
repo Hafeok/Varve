@@ -79,6 +79,7 @@ minutes, never under 10; the store steps 20 and 25. The full table is on #405.
 - **Opened:**
   - #429, cutting the tag at landing (above);
   - #431, `api-freeze` reads a landed, untagged descriptor as proposed and should use #358's definition. It was found while building #358, and is outside its scope.
+  - #436, every `pull_request_target` run of `agent-review.yml` has ended in `startup_failure` since 2026-12-07, on every branch. Found while reading the hosted results. The cause is outside the workflow file, and this session cannot read the Actions settings.
 - **Deferred, already open:** #408. A closure's work is unbounded. It is why `nightly.yml`'s long run of `Varve.Inference.Tests` has never finished green, and why its limit stays at 300 minutes. With this change, that run now names the property and the seed when it stalls.
 
 ## Found
@@ -86,6 +87,7 @@ minutes, never under 10; the store steps 20 and 25. The full table is on #405.
 - **CsCheck's `seed:` fixes only the first sample.** A hang therefore named no seed. The long properties now draw every sample's seed from one printed seed (#405).
 - **The 48-hour rule for a package version is not written anywhere in the repository.** HangDump 2.5.1 was published 2026-10-07, so it passes the rule as the prompt states it.
 - **`entra-obo` and `azure-objects-faults` have no green run** since 2026-11-26. Their limits are not measured.
+- **Hosted results.** #432, #433 and #435 were green on their first heads: CI and the Publish dry run succeeded, and no check run failed. On #435, `pipeline (devcontainer)` ran `test-limit-fixtures` in 56 s and named `Stall.SleepsPastTheLimit`. Its `test-store` ran in 270 s, under its 20-minute limit.
 - **Locally, `eng/ci.cs` checked the branch, not its merge with `main`.** This is #308's stale descriptor, which #333 now catches.
 
 ## Questions for the maintainer
