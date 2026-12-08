@@ -272,13 +272,35 @@ Every `dotnet test` step in CI writes a TRX and uploads it, pass or fail,
 and the store's steps write their slowest tests, and the classes that held
 the parallel slots, to the job summary (`eng/test-durations.cs`, #126). A
 slow run is explained from its own artifacts; two runs compare test by test.
-Each store step has a time limit at about twice its slowest green run, and a
-hang dump below it that names the tests in flight. The hang dump counts from
-the last test that ended, so a step whose longest test runs on alone after
-the rest sets it above that test's run: the `storage (services)` job's
-`AzuriteFaultTests`, the HTTP fault workload with seven kinds at every
-request (§9), runs alone for six minutes or more, and the job's hang dump
-waits ten.
+Every test step has a time limit, in every workflow and in `eng/ci.cs`
+(#405). The limit is three times the step's slowest green run since #399's
+fix, rounded up to 5 minutes, and never under 10. Below the limit, a hang
+dump (`--hangdump`, ADR 0007, amended 2026-12-08) fires when no test has
+ended for the step's slowest green run, rounded up to a minute and never
+under 2. It writes a dump and a log naming the tests in flight, and stops
+the run.
+- The hang dump counts from the last test that ended, so no single test of a
+  green run can have been quiet for that long. The `storage (services)`
+  job's `AzuriteFaultTests`, the HTTP fault workload with seven kinds at
+  every request (§9), runs alone for six minutes or more; its step's
+  slowest run was 10.4 minutes, and the dump waits 11.
+- `eng/ci.cs` reads the log and fails the job with the tests' names.
+- If a job reaches its limit with no dump, it was slow, not stalled. The job
+  is stopped there, and the slowest tests that had finished are listed with
+  their times.
+- A failed job uploads its dumps as `hang-dumps-…`, kept 7 days. The
+  test-results artifacts leave them out.
+- The `test-limit-fixtures` job proves both paths on every run
+  (`tests/fixtures/test-limits/README.md`).
+
+A property that runs longer than a minute names its seed when it starts
+(#405):
+- `Varve.Inference.Tests`' long properties and `Varve.Inference.Store.Tests`'
+  `ProjectionPropertyTests` choose a seed, print it once, and draw every
+  sample's seed from it (`Seeded.Sample`). A hang's output therefore names
+  the seed, and `VARVE_PROPERTY_SEED` replays it.
+- A failure still shrinks: CsCheck runs again from the failing sample's seed.
+- No slow sample is discarded.
 
 Some searches are wider than a pull request can wait for. Each such test
 explores a pull request's share of its space by default, and the whole of
