@@ -68,9 +68,11 @@ internal sealed class AssertedLists
     /// another graph's list unread. A cell its graph does not complete, or a
     /// chain that goes on only in another graph, is unread there as
     /// <see cref="UnreadListReason.SpansGraphs"/>. Two graphs that read one
-    /// head differently each give it a list.
+    /// head differently each give it a list. Each graph reads its statements
+    /// with <paramref name="tbox"/>'s, the TBox graphs' list statements, as a
+    /// data graph's own closure over the TBox's does.
     /// </summary>
-    internal static AssertedLists PerGraph(IReadOnlyDictionary<int, HashSet<Fact>> byGraph, ListTerms list, AssertedLists? beneath)
+    internal static AssertedLists PerGraph(IReadOnlyDictionary<int, HashSet<Fact>> byGraph, ListTerms list, AssertedLists? beneath, IReadOnlyCollection<Fact> tbox)
     {
         Dictionary<ulong, int> graphsNaming = [];
         foreach (HashSet<Fact> statements in byGraph.Values)
@@ -104,7 +106,10 @@ internal sealed class AssertedLists
                 own.Add(statement.Subject.Value);
             }
 
-            parts[graph] = Read(statements, list, beneath, subject => graphsNaming.GetValueOrDefault(subject) > (own.Contains(subject) ? 1 : 0));
+            // A statement the graph and the TBox graphs both assert is one statement.
+            HashSet<Fact> all = [.. statements];
+            all.UnionWith(tbox);
+            parts[graph] = Read(all, list, beneath, subject => graphsNaming.GetValueOrDefault(subject) > (own.Contains(subject) ? 1 : 0));
         }
 
         return new AssertedLists(list, parts);

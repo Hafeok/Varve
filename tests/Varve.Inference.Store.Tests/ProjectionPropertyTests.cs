@@ -155,6 +155,56 @@ public class ProjectionPropertyTests
         ]);
     }
 
+    /// <summary>
+    /// A list one graph stops reading while another starts: the default
+    /// graph reads it once g2 breaks it. What was drawn through g2's reading
+    /// is reached from its cells over the closure as it was, under the reading
+    /// then, and placed again by the default graph's. The long property found
+    /// it (seed <c>6udW7Uf8rQ-1</c>, shrunk to five commits): the merge read
+    /// the new lists before the reach, so g2's cells were no cells and nothing
+    /// was reached.
+    /// </summary>
+    [Fact]
+    public async Task a_list_one_graph_stops_reading_as_another_starts_moves_its_conclusions()
+    {
+        RdfTerm first = IriOf(RdfNs + "first"), rest = IriOf(RdfNs + "rest"), unionOf = IriOf(OwlNs + "unionOf");
+        RdfTerm g2 = Ex("g2");
+        await CheckToggles(
+        [
+            [(Ex("l3"), first, Ex("C1"), g2, true)],
+            [(Ex("l3"), rest, Nil, g2, true)],
+            [(Ex("U"), unionOf, Ex("l3"), TBox, true)],
+            [(Ex("l3"), rest, Nil, null, true)],
+            [(Ex("l3"), first, Ex("C3"), null, true), (Ex("l3"), first, Ex("C2"), g2, true)],
+        ]);
+    }
+
+    /// <summary>
+    /// Each graph of a merge reads its lists with the TBox graphs' list
+    /// statements, as a data graph's own closure over the TBox's does: a
+    /// second <c>rdf:rest</c> the TBox asserts leaves the list unread in every
+    /// graph. The long property found it (seed <c>8bY7K0jNzKN1</c>, shrunk to
+    /// seven commits): a graph read the cell from its own statements alone,
+    /// every one of which the TBox held already, so no new fact fired the
+    /// rule and the merge's conclusions depended on what other graphs did.
+    /// </summary>
+    [Fact]
+    public async Task each_graph_of_a_merge_reads_its_lists_with_the_tbox_statements()
+    {
+        RdfTerm first = IriOf(RdfNs + "first"), rest = IriOf(RdfNs + "rest"), intersectionOf = IriOf(OwlNs + "intersectionOf");
+        RdfTerm g1 = Ex("g1"), g2 = Ex("g2");
+        await CheckToggles(
+        [
+            [(Ex("l3"), rest, Nil, TBox, true)],
+            [(Ex("l3"), rest, Nil, g1, true)],
+            [(Ex("l3"), first, Ex("C1"), g1, true)],
+            [(Ex("l3"), first, Ex("C3"), g2, true)],
+            [(Ex("I"), intersectionOf, Ex("l3"), TBox, true)],
+            [(Ex("l3"), first, Ex("C1"), TBox, true), (Ex("l3"), rest, Ex("l1"), TBox, true)],
+            [(Ex("l3"), rest, Nil, g2, true)],
+        ]);
+    }
+
     // A cross-graph OWL 2 RL binding over explicit commits, caught up after each, its rows checked at every position.
     private static async Task CheckToggles((RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[][] commits)
     {

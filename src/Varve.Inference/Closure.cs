@@ -206,7 +206,8 @@ public sealed partial class Closure
             return placed;
         }
 
-        AssertedLists beneath = AssertedLists.Read(ListStatementsOf(tbox, list), list, null);
+        HashSet<Fact> tboxStatements = ListStatementsOf(tbox, list);
+        AssertedLists beneath = AssertedLists.Read(tboxStatements, list, null);
         foreach (UnreadList unread in beneath.Unread)
         {
             placed.Add(new PlacedUnreadList(tboxGraph, unread));
@@ -220,10 +221,13 @@ public sealed partial class Closure
             byIndex[i] = ListStatementsOf(graphs[order[i]], list);
         }
 
-        AssertedLists? merged = merge ? AssertedLists.PerGraph(byIndex, list, beneath) : null;
+        AssertedLists? merged = merge ? AssertedLists.PerGraph(byIndex, list, beneath, tboxStatements) : null;
         for (int i = 0; i < order.Length; i++)
         {
-            IReadOnlyList<UnreadList> own = merged is not null ? merged.UnreadIn(i) : AssertedLists.Read(byIndex[i], list, beneath).Unread;
+            // A data graph's closure reads its statements with the TBox graphs' (ReadLists).
+            HashSet<Fact> withTBox = [.. byIndex[i]];
+            withTBox.UnionWith(tboxStatements);
+            IReadOnlyList<UnreadList> own = merged is not null ? merged.UnreadIn(i) : AssertedLists.Read(withTBox, list, beneath).Unread;
             foreach (UnreadList unread in own)
             {
                 if (!under.Contains(unread))
@@ -288,7 +292,7 @@ public sealed partial class Closure
         }
 
         _listGraphs = [];
-        Facts.Lists = AssertedLists.PerGraph(_listGraphs, list, Beneath?.Facts.Lists);
+        Facts.Lists = AssertedLists.PerGraph(_listGraphs, list, Beneath?.Facts.Lists, Beneath?._listStatements ?? []);
     }
 
     /// <summary>
@@ -372,10 +376,15 @@ public sealed partial class Closure
         }
 
         _listCharge = charge;
-        AssertedLists lists = AssertedLists.PerGraph(_listGraphs, list, Beneath?.Facts.Lists);
-        Facts.Lists = lists;
+        // Staged: the closure reads its lists as it did until the delta is applied, so that what is
+        // reached from the cells before, over the closure as it was, is reached through their reading then.
+        AssertedLists lists = AssertedLists.PerGraph(_listGraphs, list, Beneath?.Facts.Lists, Beneath?._listStatements ?? []);
+        _stagedLists = lists;
         return lists;
     }
+
+    // A merge's reading of its lists for the next delta, read per graph and not yet in force.
+    private AssertedLists? _stagedLists;
 
     private AssertedLists ReadLists(IReadOnlyCollection<Fact> statements)
     {
@@ -420,6 +429,12 @@ public sealed partial class Closure
         if (_listGraphs is not null)
         {
             // A merge: its owner read the lists per graph before the delta, and said whether it rebuilds.
+            if (_stagedLists is { } staged)
+            {
+                Facts.Lists = staged;
+                _stagedLists = null;
+            }
+
             if (!_rebuildForLists)
             {
                 return false;
