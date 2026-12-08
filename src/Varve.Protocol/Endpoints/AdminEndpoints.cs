@@ -391,7 +391,13 @@ internal static class AdminEndpoints
 
     private static DatasetStorage? StorageOf(IDatasetAdministration administration, DatasetName name) => EntryOf(administration, name)?.Storage;
 
-    internal static string StateName(DatasetState state) => state switch { DatasetState.Open => "open", DatasetState.Closed => "closed", _ => "failed" };
+    internal static string StateName(DatasetState state) => state switch
+    {
+        DatasetState.Open => "open",
+        DatasetState.Closed => "closed",
+        DatasetState.Opening => "opening",
+        _ => "failed",
+    };
 
     private static bool TryReadState(byte[] body, out bool open)
     {

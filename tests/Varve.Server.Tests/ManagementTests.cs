@@ -410,6 +410,74 @@ public class ManagementTests
         }
     }
 
+    /// <summary>
+    /// #404, the first-open window: a dataset being opened, whose open waits
+    /// for a lease another process holds, is listed opening with why, and
+    /// readiness lists it opening and is not ready (ADR 0113 point 2; ADR
+    /// 0163, amended 2026-12-08). The first attempt is held by a signal while
+    /// the list and readiness are read. Once it fails, the dataset is failed:
+    /// what a dataset waiting on a held lease is listed as after its first
+    /// attempt. Before, it was listed closed and readiness answered 200 ready.
+    /// </summary>
+    [Fact]
+    public async Task A_dataset_being_opened_is_listed_opening_and_is_not_ready_until_its_first_attempt_ends()
+    {
+        string root = Directory.CreateTempSubdirectory("varve-manage-").FullName;
+
+        try
+        {
+            string held = Path.Combine(root, "held");
+            FileStorage holder = await FileStorage.OpenAsync(new DatasetDirectory(held), new FileStorageOptions { Clock = TimeProvider.System }, Ct);
+            Dataset holding = await Dataset.CreateAsync(holder, new DatasetId(Guid.NewGuid()), new DatasetOptions { Clock = TimeProvider.System }, Ct);
+
+            try
+            {
+                await using RunningServer server = await Start(root, ("Varve:Lease:WaitFor", "00:00:01"), ("Varve:Fleet:FollowInterval", "00:01:00"));
+                TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                int once = 0;
+                server.Started!.Fleet.Datasets.Opening = async (name, cancellationToken) =>
+                {
+                    if (name == "held" && Interlocked.Exchange(ref once, 1) == 0)
+                    {
+                        reached.TrySetResult();
+                        await release.Task.WaitAsync(cancellationToken);
+                    }
+                };
+
+                // The declaration's own advance makes the first attempt; it is held there.
+                Task<HttpResponseMessage> declaring = Declare(server, "held", "File");
+                await reached.Task.WaitAsync(Ct);
+
+                JsonElement listed = await EntryAsync(server, "held");
+                Assert.Equal("opening", listed.GetProperty("state").GetString());
+                Assert.Contains("lease", listed.GetProperty("reason").GetString(), StringComparison.Ordinal);
+                HttpResponseMessage ready = await Send(server, HttpMethod.Get, "health/ready");
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+                JsonElement opening = Assert.Single((await Json(ready)).RootElement.GetProperty("datasets").EnumerateArray());
+                Assert.Equal("held", opening.GetProperty("name").GetString());
+                Assert.Equal("opening", opening.GetProperty("state").GetString());
+                Assert.False(string.IsNullOrEmpty(opening.GetProperty("reason").GetString()));
+
+                // The attempt goes on, waits its second for the lease, and fails: failed, with why.
+                release.TrySetResult();
+                Assert.Equal(HttpStatusCode.Created, (await declaring).StatusCode);
+                listed = await EntryAsync(server, "held");
+                Assert.Equal("failed", listed.GetProperty("state").GetString());
+                Assert.Contains("held", listed.GetProperty("reason").GetString(), StringComparison.Ordinal);
+            }
+            finally
+            {
+                await holding.DisposeAsync();
+                await holder.DisposeAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     // A dataset's entry in GET /manage/datasets.
     private static async Task<JsonElement> EntryAsync(RunningServer server, string dataset) =>
         (await Json(await Send(server, HttpMethod.Get, "manage/datasets"))).RootElement.GetProperty("datasets").EnumerateArray().Single(entry => entry.GetProperty("name").GetString() == dataset);

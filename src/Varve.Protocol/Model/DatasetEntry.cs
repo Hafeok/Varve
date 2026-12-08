@@ -64,6 +64,15 @@ public enum DatasetState : byte
 
     /// <summary>A directory that did not open, with the reason; never skipped (ADR 0106).</summary>
     Failed = 2,
+
+    /// <summary>
+    /// Being opened, with no open or failed attempt to show yet: its first
+    /// open here, or its open after being declared closed, which may wait for
+    /// a lease another process holds (ADR 0116). Not ready (ADR 0113 point 2;
+    /// ADR 0163, amended 2026-12-08). A dataset that failed stays failed while
+    /// its open is tried again.
+    /// </summary>
+    Opening = 3,
 }
 
 /// <summary>The answer to an admin operation on a dataset (ADR 0106).</summary>

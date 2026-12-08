@@ -66,6 +66,7 @@ public class ToneMappingTests
     [InlineData("open", Tone.Ok)]
     [InlineData("writer", Tone.Ok)]
     [InlineData("behind", Tone.Warn)]
+    [InlineData("opening", Tone.Warn)]
     [InlineData("failed", Tone.Critical)]
     [InlineData("superseded", Tone.Critical)]
     [InlineData("mismatch", Tone.Critical)]
