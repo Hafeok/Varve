@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     <ProjectReference Include="../Varve.EventHubs.Sample/Varve.EventHubs.Sample.csproj" />
     <!-- The server, run as a process from its own output, as an operator runs it. -->
     <ProjectReference Include="../../src/Varve.Server/Varve.Server.csproj" />

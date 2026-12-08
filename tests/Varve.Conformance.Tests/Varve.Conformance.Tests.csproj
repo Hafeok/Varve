@@ -34,6 +34,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     <PackageReference Include="CsCheck" />
 
     <!-- Test-only and temporary. The W3C manifests are Turtle and we have no

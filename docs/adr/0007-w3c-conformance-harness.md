@@ -208,3 +208,42 @@ Filed by #126, unaccepted until the maintainer accepts it (ADR 0066).
 
 **The ledger.** The ruling of this block is `HangDumpForTheStoreTests`,
 unaccepted until the maintainer accepts it.
+
+## Amendment, 2026-12-08 — a hang dump in every test project
+
+Filed by #405, unaccepted until the maintainer accepts it (ADR 0066, ADR 0239).
+
+- **The need.** A stalled test step ran silent for up to six hours and named
+  no test. #399 did this on most branches for three days, in
+  `Varve.Inference.Tests`, which had no dump to take. Under #126 only the store
+  suite could take one. Every test step now has a limit: three times its
+  slowest green run since #399's fix, rounded up to 5 minutes, at least 10.
+  Below that limit, every step passes
+  `--hangdump --hangdump-timeout <t>`. `eng/ci.cs` stops a test job at its
+  limit, and names the project and the test that was running.
+- **The entry's scope.** `Microsoft.Testing.Extensions.HangDump` is referenced
+  by every test project: each project that references
+  `Microsoft.Testing.Extensions.TrxReport`, 37 today, `samples/` and
+  `tools/repo-standard` included. It is still test-time only, never referenced
+  by anything packable. Its dependencies are unchanged:
+  `Microsoft.Diagnostics.NETCore.Client` 0.2.607501 and
+  `Microsoft.Extensions.Logging.Abstractions`, both managed, with no native
+  asset.
+- **The version.** 2.5.1, the platform line that `TrxReport` 2.5.1 and
+  `xunit.v3` 4.0.2 already bring, in place of 2.4.1. It was published on
+  2026-10-07, well past the 48 hours the maintainer requires before a version
+  is taken.
+- **What a dump is.** On a stall, the extension writes `<host>_<pid>_hang.log`,
+  naming every test in flight with its elapsed time, and a dump of the test
+  host. It then kills the host, and the run exits 7. The dump is a mini dump
+  (`--hangdump-type Mini`, about 18 MB against 300 MB for a full one), except
+  in the store suite's steps, which keep the full dump they had under #126.
+  Dumps go under `artifacts/`, which is never committed. A failed job uploads
+  them as its `hang-dumps-…` artifact, kept 7 days, and the test-results
+  artifacts leave them out.
+- **When it leaves.** When the platform builds hang dumps in.
+
+**The ledger.** The ruling of this block is `HangDumpForEveryTestProject`,
+unaccepted until the maintainer accepts it. It supersedes
+`HangDumpForTheStoreTests`. Because that ruling is accepted, it stays in the
+set until this one is accepted, and is then removed.
