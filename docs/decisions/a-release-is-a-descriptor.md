@@ -69,6 +69,8 @@ decisions:
     accepted-at: 2026-10-28T00:00:00Z
   - key: ADescriptorMainHoldsIsClosed
     statement: "A descriptor that main's tree holds is closed whether or not its tag exists, and is never edited or deleted; a descriptor is proposed only when the branch adds it and main does not hold it, and a proposed one resolves against the releases main holds, never against a tag; amended 2026-12-08 (#358)"
+    accepted-by: mailto:emil@okkels-klein.dk
+    accepted-at: 2026-12-08T00:00:00Z
 ---
 
 The rulings of [ADR 0102](../adr/0102-a-release-is-a-descriptor.md), filed without
@@ -87,4 +89,4 @@ ruling in force, so it has no set file.
 set with its statement changed: the review is the descriptor's approval, not the `release`
 environment's reviewer.
 
-`ADescriptorMainHoldsIsClosed` is the amendment of 2026-12-08 (#358), filed unaccepted (ADR 0066).
+`ADescriptorMainHoldsIsClosed` is the amendment of 2026-12-08 (#358), filed unaccepted and accepted by the maintainer on 2026-12-08 (ADR 0066).

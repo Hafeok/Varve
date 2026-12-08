@@ -45,6 +45,8 @@ decisions:
     accepted-at: 2026-10-19T00:00:00Z
   - key: HangDumpForEveryTestProject
     statement: "Microsoft.Testing.Extensions.HangDump is a test-time register entry under this ADR, referenced by every test project and by nothing packable, so a stall in any test step writes a dump naming its tests before the step's time limit; amended 2026-12-08 (#405)"
+    accepted-by: mailto:emil@okkels-klein.dk
+    accepted-at: 2026-12-08T00:00:00Z
 ---
 
 The rulings of [ADR 0007](../adr/0007-w3c-conformance-harness.md) still in force, one line each. The ADR is the
@@ -56,5 +58,5 @@ narrative; this is what code cites. Acceptance is transcribed from the ADR's Sta
 
 `HangDumpForTheStoreTests` is the amendment of 2026-10-19 (#126), filed unaccepted (ADR 0066).
 
-`HangDumpForEveryTestProject` is the amendment of 2026-12-08 (#405), filed unaccepted (ADR 0066). It
-supersedes `HangDumpForTheStoreTests`, which stays until it is accepted, and is then removed.
+`HangDumpForEveryTestProject` is the amendment of 2026-12-08 (#405), filed unaccepted and accepted by the
+maintainer on 2026-12-08 (ADR 0066). It supersedes `HangDumpForTheStoreTests`, which is now to be removed.
