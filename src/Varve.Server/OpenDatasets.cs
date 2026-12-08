@@ -155,6 +155,13 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
         }
     }
 
+    /// <summary>
+    /// A test's seam, null in production: awaited before each attempt to open
+    /// a dataset, with its name. A test holds an attempt here and reads what
+    /// the instance reports while it is made (#404).
+    /// </summary>
+    internal Func<string, CancellationToken, ValueTask>? Opening { get; set; }
+
     public IReadOnlyList<DatasetEntry> List()
     {
         List<DatasetEntry> list = [];
@@ -623,6 +630,7 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
         if (entry.Storage == DatasetStorage.File)
         {
             await entry.ReleaseAsync().ConfigureAwait(false);
+
             await OpenEntryAsync(name, entry, role, wait, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -732,6 +740,11 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
     // with the reason and nothing is held.
     private async Task OpenEntryAsync(string name, Entry entry, DatasetRole role, bool wait, CancellationToken cancellationToken)
     {
+        if (Opening is { } opening)
+        {
+            await opening(name, cancellationToken).ConfigureAwait(false);
+        }
+
         entry.Placed(role);
         entry.FailedEpoch = null;
 
@@ -1022,6 +1035,7 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
         internal DatasetFailure Failure { get; private set; }
 
         internal Dataset? Dataset { get; private set; }
+
 
         /// <summary>What the dataset's lineage said when it was last read (ADR 0185): a replica is followed and never claimed.</summary>
         internal ReplicaState Replica { get; set; }
