@@ -160,8 +160,8 @@ measurement only:
 
 ## Amendment, 2026-11-25 — the learning track's data: the slice, the generated portfolio, and the default graph
 
-Filed by the learning track, part (b) (#411, under #94), unaccepted (ADR
-0066). Decided by the maintainer on #94 on 2026-11-19 (answers 2 and 4 to
+Filed by the learning track, part (b) (#411, under #94), and accepted by
+the maintainer on 2026-12-08 (ADR 0066). Decided by the maintainer on #94 on 2026-11-19 (answers 2 and 4 to
 the track's plan) and on #411 on 2026-11-25 (its decision 1).
 
 Point 4's row for the learning track is made concrete:

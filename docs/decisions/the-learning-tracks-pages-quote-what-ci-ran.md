@@ -37,6 +37,8 @@ decisions:
     accepted-at: 2026-11-24T00:00:00Z
   - key: StateLeavesOutThePinnedVocabulary
     statement: "Amended 2026-11-25: a sample that holds the pinned REC files in a graph of their own names that graph, and its final state is the head without it; the sample prints that graph's statement count and the SHA-256 of its canonical N-Quads, and Varve.Learn.Tests recomputes both from the pinned files, so the state and the pinned files are the whole dataset"
+    accepted-by: mailto:emil@okkels-klein.dk
+    accepted-at: 2026-12-08T00:00:00Z
 ---
 
 The rulings of [ADR 0249](../adr/0249-the-learning-tracks-pages-quote-what-ci-ran.md),

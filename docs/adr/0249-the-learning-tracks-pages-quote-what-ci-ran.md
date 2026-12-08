@@ -171,8 +171,8 @@ which is what this track needs.
 
 ## Amendment, 2026-11-25 — a sample's state leaves out the pinned vocabulary
 
-Filed by the learning track, part (b) (#411, under #94), unaccepted (ADR
-0066).
+Filed by the learning track, part (b) (#411, under #94), and accepted by
+the maintainer on 2026-12-08 (ADR 0066).
 
 Point 3 says a sample writes "its dataset's head" as canonical N-Quads. From
 chapter 3, a sample that binds REC's shapes holds REC 4 in the graph
