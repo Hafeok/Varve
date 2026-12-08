@@ -196,7 +196,6 @@ internal sealed class CrossGraphMaterialisation : Materialisation
 
         ListChange listChange = _merge.ReadListsPerGraph(read);
         unpaired.AddRange(listChange.CellsBefore);
-        paired.AddRange(listChange.CellsAfter);
 
         // The sets a retraction may change, over the merge as it was; then the
         // merge, then the sets from the delta (ADR 0195 point 3).
@@ -220,7 +219,7 @@ internal sealed class CrossGraphMaterialisation : Materialisation
             }
         }
 
-        IReadOnlyDictionary<Fact, IReadOnlyList<PremiseSet>> before = _sets.Update(affected, paired);
+        IReadOnlyDictionary<Fact, IReadOnlyList<PremiseSet>> before = _sets.Update(affected, paired, listChange.CellsAfter);
         _setsChanged.UnionWith(before.Keys);
 
         // A fact whose sets changed may have moved between graphs: offer it to every graph it was or is placed in.
@@ -383,7 +382,7 @@ internal sealed class CrossGraphMaterialisation : Materialisation
     {
         // Each union of a set of each premise, a list's cells drawn through a graph that reads them all (ADR 0197, amended 2026-11-26).
         List<int[]> unions = [];
-        foreach (PremiseSet set in _sets.SetsOfInstance(clash.Premises))
+        foreach (PremiseSet set in _sets.SetsOfInstance(clash))
         {
             unions.Add(Union([], set));
         }

@@ -422,10 +422,21 @@ public sealed class PremiseSets
     /// absorbed may now be minimal; what that gives, and the pairs asserted,
     /// propagate as a computation from scratch does.
     /// </remarks>
-    public IReadOnlyDictionary<Fact, IReadOnlyList<PremiseSet>> Update(IReadOnlySet<Fact> affected, IEnumerable<(Fact Fact, DataGraphIndex Graph)> held)
+    public IReadOnlyDictionary<Fact, IReadOnlyList<PremiseSet>> Update(IReadOnlySet<Fact> affected, IEnumerable<(Fact Fact, DataGraphIndex Graph)> held) =>
+        Update(affected, held, []);
+
+    /// <summary>
+    /// As <see cref="Update(IReadOnlySet{Fact}, IEnumerable{ValueTuple{Fact, DataGraphIndex}})"/>,
+    /// and propagates again from each pair of <paramref name="spread"/>
+    /// whether or not its set is new: the cells of a list a cross-graph merge
+    /// now reads differently, whose statements kept their sets while the
+    /// instances over them came (ADR 0197, amended 2026-11-26).
+    /// </summary>
+    public IReadOnlyDictionary<Fact, IReadOnlyList<PremiseSet>> Update(IReadOnlySet<Fact> affected, IEnumerable<(Fact Fact, DataGraphIndex Graph)> held, IEnumerable<(Fact Fact, DataGraphIndex Graph)> spread)
     {
         ArgumentNullException.ThrowIfNull(affected);
         ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(spread);
         _before = [];
         try
         {
@@ -466,6 +477,21 @@ public sealed class PremiseSets
                 }
 
                 Offer(fact, Intern([graph.Value]), work);
+            }
+
+            foreach ((Fact fact, DataGraphIndex graph) in spread)
+            {
+                int set = Intern([graph.Value]);
+                if (Has(fact, set))
+                {
+                    // Held already: offered again all the same, so that the instances over it now are found.
+                    TakeWorking();
+                    work.Enqueue((fact, set));
+                }
+                else
+                {
+                    Offer(fact, set, work);
+                }
             }
 
             // Confirm each risked set by an instance whose premises each have a set
@@ -513,7 +539,7 @@ public sealed class PremiseSets
                     foreach (Fact[] premises in instances)
                     {
                         products.Clear();
-                        ProductOf(premises, default, [], products);
+                        ProductOf(premises, default, [], products, rule is ListRule);
                         foreach (int set in products)
                         {
                             Offer(fact, set, work);
@@ -571,7 +597,7 @@ public sealed class PremiseSets
                     }
 
                     products.Clear();
-                    ProductOf(instance.Premises, item.Fact, _sets[item.Set], products);
+                    ProductOf(instance.Premises, item.Fact, _sets[item.Set], products, rule is ListRule);
                     _unions += products.Count;
                     foreach (int set in products)
                     {
@@ -583,16 +609,22 @@ public sealed class PremiseSets
     }
 
     /// <summary>
-    /// The sets an instance with <paramref name="premises"/> is drawn
-    /// through, one union for each choice of a set of each premise; a list's
-    /// cells drawn through a graph that reads them all, as for a rule's
-    /// instance. What a clash with those premises is placed by.
+    /// The sets <paramref name="clash"/> is drawn through, one union for each
+    /// choice of a set of each premise; for a check over a list, the list's
+    /// cells drawn through a graph that reads them all, as for a list rule's
+    /// instance. What the clash is placed by.
     /// </summary>
-    public IReadOnlyList<PremiseSet> SetsOfInstance(IReadOnlyList<Fact> premises)
+    public IReadOnlyList<PremiseSet> SetsOfInstance(Clash clash)
     {
-        ArgumentNullException.ThrowIfNull(premises);
+        ArgumentNullException.ThrowIfNull(clash);
+        bool readsLists = false;
+        foreach (Check check in _closure.Program.Checks)
+        {
+            readsLists |= check.ReadsLists && check.Iri.Equals(clash.Rule);
+        }
+
         List<int> products = [];
-        ProductOf([.. premises], default, [], products);
+        ProductOf([.. clash.Premises], default, [], products, readsLists);
         List<PremiseSet> sets = [];
         foreach (int set in products)
         {
@@ -611,9 +643,11 @@ public sealed class PremiseSets
     /// statements and does not read them as that list gives the instance
     /// nothing (ADR 0197, amended 2026-11-26).
     /// </summary>
-    private void ProductOf(Fact[] premises, in Fact anchor, int[] sofar, List<int> into)
+    private void ProductOf(Fact[] premises, in Fact anchor, int[] sofar, List<int> into, bool readsLists)
     {
-        if (_closure.Facts.Lists is not { IsPerGraph: true } lists)
+        // Only an instance of a rule or check over a list draws its cells through a reading; any other
+        // rule's instance draws an rdf:first or rdf:rest statement through that statement's own sets.
+        if (!readsLists || _closure.Facts.Lists is not { IsPerGraph: true } lists)
         {
             Product(premises, 0, anchor, sofar, into);
             return;

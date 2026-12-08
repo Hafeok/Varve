@@ -111,6 +111,73 @@ public class ProjectionPropertyTests
         await Check(InferenceProfile.Owl2Rl, 32L << 20, commits, crossGraph: true);
     }
 
+    /// <summary>
+    /// An ordinary rule over a cell statement, such as <c>rdf:first</c>'s
+    /// domain, draws the statement through its own sets, whatever graph
+    /// reads it as a list: g1 asserts <c>rdf:first</c> of a cell only g2
+    /// completes, and <c>l1 a rdf:List</c> is placed in each. Seed
+    /// <c>e0ysCuNDDFw1</c> of the property above found it: only an instance
+    /// of a list rule or check draws its cells through a reading.
+    /// </summary>
+    [Fact]
+    public async Task an_ordinary_rule_over_a_cell_statement_is_placed_by_the_statements_own_graphs()
+    {
+        RdfTerm first = IriOf(RdfNs + "first"), rest = IriOf(RdfNs + "rest");
+        const int g1 = 2, g2 = 3;
+        (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits =
+        [
+            [
+                (Ex("l1"), first, Ex("C1"), g1),
+                (Ex("l1"), first, Ex("C1"), g2), (Ex("l1"), rest, Nil, g2),
+            ],
+        ];
+        await Check(InferenceProfile.Owl2Rl, 32L << 20, commits, crossGraph: true);
+    }
+
+    /// <summary>
+    /// A list read again in one graph while an axiom in another names it: the
+    /// merge is rebuilt, and the instance over the list now read gives its
+    /// conclusions the set of both graphs, though the cells' statements kept
+    /// the sets they had. The long property found it (seed
+    /// <c>0XAf_7s921w1</c>, shrunk to these three commits): the cells were
+    /// offered again only as new pairs, so nothing propagated from them.
+    /// </summary>
+    [Fact]
+    public async Task a_list_read_again_beside_an_axiom_in_another_graph_places_its_conclusions()
+    {
+        RdfTerm first = IriOf(RdfNs + "first"), rest = IriOf(RdfNs + "rest"), intersectionOf = IriOf(OwlNs + "intersectionOf");
+        RdfTerm g1 = Ex("g1"), g2 = Ex("g2");
+        await CheckToggles(
+        [
+            [(Ex("l3"), rest, Nil, g2, true), (Ex("l3"), first, Ex("C2"), g2, true)],
+            [(Ex("l3"), rest, Ex("l1"), g2, true), (Ex("I"), intersectionOf, Ex("l3"), g1, true)],
+            [(Ex("l3"), rest, Ex("l1"), g2, false)],
+        ]);
+    }
+
+    // A cross-graph OWL 2 RL binding over explicit commits, caught up after each, its rows checked at every position.
+    private static async Task CheckToggles((RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[][] commits)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Dataset dataset = await CreateAsync(ct);
+        InferenceBinding binding = Binding(InferenceProfile.Owl2Rl, crossGraph: true);
+        InferenceProjection projection = new(dataset, binding, new InferenceOptions { HistoryBytes = new ByteCount(32L << 20) });
+        foreach ((RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[] commit in commits)
+        {
+            Assert.True(await CommitAsync(dataset, commit, ct));
+            await dataset.CatchUpAsync(projection, ct);
+        }
+
+        for (long p = 0; p <= dataset.Head.Value; p++)
+        {
+            using DatasetView view = await dataset.AsOfAsync(new Position(p), ct);
+            HashSet<string> expected = ExpectedCrossGraph(view, binding);
+            Assert.Equal(InferenceReadOutcome.Held, projection.TryRead(new Position(p), out InferredRows? rows));
+            HashSet<string> actual = Text(rows!, view);
+            Assert.True(expected.SetEquals(actual), $"at position {p}:\nmissing:\n  {string.Join("\n  ", expected.Except(actual).Order(StringComparer.Ordinal))}\nextra:\n  {string.Join("\n  ", actual.Except(expected).Order(StringComparer.Ordinal))}");
+        }
+    }
+
     private static async Task Check(InferenceProfile profile, long historyBytes, (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits, bool crossGraph = false)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

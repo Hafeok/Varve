@@ -278,6 +278,7 @@ static Varve.Inference.Model.ListChange.operator ==(Varve.Inference.Model.ListCh
 static Varve.Inference.Model.ListStatements.operator !=(Varve.Inference.Model.ListStatements? left, Varve.Inference.Model.ListStatements? right) -> bool
 static Varve.Inference.Model.ListStatements.operator ==(Varve.Inference.Model.ListStatements? left, Varve.Inference.Model.ListStatements? right) -> bool
 Varve.Inference.Model.UnreadListReason.SpansGraphs = 7 -> Varve.Inference.Model.UnreadListReason
-Varve.Inference.PremiseSets.SetsOfInstance(System.Collections.Generic.IReadOnlyList<Varve.Inference.Model.Fact>! premises) -> System.Collections.Generic.IReadOnlyList<Varve.Inference.Model.PremiseSet!>!
+Varve.Inference.PremiseSets.SetsOfInstance(Varve.Inference.Model.Clash! clash) -> System.Collections.Generic.IReadOnlyList<Varve.Inference.Model.PremiseSet!>!
 Varve.Inference.Model.ListChange
 Varve.Inference.Model.ListStatements
+Varve.Inference.PremiseSets.Update(System.Collections.Generic.IReadOnlySet<Varve.Inference.Model.Fact>! affected, System.Collections.Generic.IEnumerable<(Varve.Inference.Model.Fact Fact, Varve.Inference.Model.DataGraphIndex Graph)>! held, System.Collections.Generic.IEnumerable<(Varve.Inference.Model.Fact Fact, Varve.Inference.Model.DataGraphIndex Graph)>! spread) -> System.Collections.Generic.IReadOnlyDictionary<Varve.Inference.Model.Fact, System.Collections.Generic.IReadOnlyList<Varve.Inference.Model.PremiseSet!>!>!
