@@ -19,7 +19,7 @@ or depart from `docs/brief.md`, each says so in its Context.
 | [0005](0005-store-is-sparql-free.md) | `Varve.Store` is SPARQL-free | Accepted |
 | [0006](0006-build-and-test-dependencies.md) | Build-time and test-time dependencies | **Superseded by 0009** |
 | [0007](0007-w3c-conformance-harness.md) | W3C conformance harness | Accepted |
-| [0008](0008-target-framework-and-language.md) | Target framework and language version policy | Accepted |
+| [0008](0008-target-framework-and-language.md) | Target framework and language version policy | Accepted; target framework, SDK pin, when to move and multi-targeting **superseded by 0255** (filed unaccepted, #427); compiler settings, `LangVersion` and the analyzer exception in force |
 | [0009](0009-dependency-policy-and-register.md) | Dependency policy and the enforced register | Accepted; **amended by 0063** |
 
 ## Set zero — the log and projection model
@@ -695,3 +695,12 @@ Filed by the session for [#227](https://github.com/Hafeok/Varve/issues/227), una
 | # | Title | Status |
 |---:|---|---|
 | [0244](0244-memory-bounds-for-writing-checkpointing-and-reopening.md) | Memory bounds for writing, checkpointing and reopening | Filed unaccepted (#227) |
+
+
+## Target framework (#427)
+
+Proposed by the maintainer on 2026-11-20 and filed by the session for [#427](https://github.com/Hafeok/Varve/issues/427), unaccepted until the maintainer accepts it (ADR 0066). It supersedes 0008 as to the target framework, the SDK pin, when Varve moves and multi-targeting; 0008's other rulings stay in force.
+
+| # | Title | Status |
+|---:|---|---|
+| [0255](0255-the-latest-generally-available-dotnet-and-csharp.md) | Varve targets the latest generally available .NET and C# | Filed unaccepted (#427); supersedes 0008 in part |
