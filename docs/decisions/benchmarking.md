@@ -23,6 +23,12 @@ decisions:
     statement: "The SPARQL suites' RDF/XML files are translated once, offline, by dotNetRDF into committed hash-guarded N-Triples, deleted when Varve.RdfXml passes its own suite"
     accepted-by: mailto:emil@okkels-klein.dk
     accepted-at: 2026-09-25T00:00:00Z
+  - key: OxigraphThroughRustHarness
+    statement: "Oxigraph is compared in process through a Rust program under tests/Varve.Benchmarks/oxigraph/ that calls the oxigraph crate's public API, with the crate, lockfile, toolchain and Oxigraph's own release profile pinned, built by no CI job and referenced by nothing shipped"
+  - key: AnswerCheckedBeforeTime
+    statement: "No engine's time is reported for a workload whose answer differs from Varve's: a count, and for a set of rows the SHA-256 of its canonical form"
+  - key: DurabilityStatedPerWriteRow
+    statement: "Every write row states what each side guarantees when a commit returns, and a write to Oxigraph's RocksDB store runs both with its default and with Store::flush() after every commit"
 ---
 
 The rulings of [ADR 0027](../adr/0027-benchmarking.md) still in force, one line each. The ADR is the

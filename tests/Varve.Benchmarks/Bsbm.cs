@@ -135,6 +135,16 @@ internal static class Bsbm
               ?review bsbm:reviewFor ?product ; bsbm:rating1 ?rating . ?product bsbm:producer ?producer .
             } GROUP BY ?producer ORDER BY DESC(?reviews) ?producer LIMIT 10
             """),
+        ("Qc construct reviews", Prefixes + """
+            CONSTRUCT {
+              ?review ?p ?v .
+              ?product rev:hasReview ?review .
+              ?review bsbm:producer ?producer .
+            } WHERE {
+              ?review bsbm:reviewFor ?product ; ?p ?v .
+              ?product bsbm:producer ?producer .
+            }
+            """),
     ];
 
     /// <summary>The dataset as N-Triples, generated once, on first use.</summary>
@@ -255,13 +265,53 @@ internal static class Bsbm
 
     private static string Word(Random random) => Words[random.Next(Words.Length)];
 
-    /// <summary>Writes the data and the query mix for <c>oxigraph/bsbm.py</c>.</summary>
+    /// <summary>
+    /// Writes the data, the query mix and Varve's answer to each query
+    /// (<c>expected.json</c>, see <see cref="Answers"/>) for the Oxigraph
+    /// harness, which checks its answers against them before timing (#381).
+    /// </summary>
     internal static void Export(string directory)
     {
         Directory.CreateDirectory(directory);
         File.WriteAllBytes(Path.Combine(directory, "bsbm.nt"), Data.AsSpan());
         File.WriteAllText(Path.Combine(directory, "queries.json"), JsonSerializer.Serialize(Queries.Select(q => new[] { q.Name, q.Text })));
+
+        Varve.Store.Dataset store = Load();
+        List<(string, Answers.Answer)> answers = [];
+
+        try
+        {
+            using DatasetView view = store.Pin();
+            SparqlEvaluator evaluator = new();
+
+            foreach ((string name, string text) in Queries)
+            {
+                using QueryResults results = evaluator.Evaluate(SparqlParser.ParseQuery(text.AsSpan()), view);
+                Answers.Answer answer = Answers.Of(results);
+                answers.Add((name, answer));
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name,-26} {answer.Kind} {answer.Count,7:N0} {answer.Sha256}"));
+            }
+        }
+        finally
+        {
+            store.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        Answers.Write(Path.Combine(directory, "expected.json"), "bsbm", "Varve.Benchmarks --bsbm-export, over the store's pinned view", answers);
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{Data.Length:N0} bytes, {Data.Count(b => b == (byte)'\n'):N0} triples, {Queries.Length} queries, in {directory}"));
+    }
+
+    /// <summary>The data committed to a memory-backed store in one commit, as the benchmark loads it.</summary>
+    internal static Varve.Store.Dataset Load()
+    {
+        CommitRequestBuilder request = new();
+        Varve.Turtle.NQuadsParser.Parse(
+            Data.AsSpan(),
+            (in QuadView quad) => request.Assert(quad.Subject.Materialise(), quad.Predicate.Materialise(), quad.Object.Materialise()),
+            new ParseOptions { Syntax = RdfSyntax.NTriples });
+        Varve.Store.Dataset store = Varve.Store.Dataset.CreateAsync(new MemoryStorage(), new Varve.Store.Log.DatasetId(Guid.NewGuid()), new DatasetOptions { Clock = TimeProvider.System }).AsTask().GetAwaiter().GetResult();
+        _ = store.CommitAsync(request).AsTask().GetAwaiter().GetResult();
+        return store;
     }
 }
 
@@ -342,7 +392,12 @@ public class BsbmBenchmarks : IDisposable
     }
 
     [Benchmark(Baseline = true)]
-    public int DotNetRdf() => ((SparqlResultSet)_processor.ProcessQuery(_dotNetRdfQuery)).Count;
+    public int DotNetRdf() => _processor.ProcessQuery(_dotNetRdfQuery) switch
+    {
+        SparqlResultSet rows => rows.Count,
+        IGraph graph => graph.Triples.Count,
+        object other => throw new InvalidOperationException("dotNetRDF answered " + other.GetType().Name + "."),
+    };
 
     [Benchmark]
     public int VarveStore() => Count(_view);
@@ -353,8 +408,19 @@ public class BsbmBenchmarks : IDisposable
     private int Count(IQuadSource source)
     {
         using QueryResults results = _evaluator.Evaluate(_varveQuery, source);
-        SolutionResults solutions = (SolutionResults)results;
         int count = 0;
+
+        if (results is TripleResults triples)
+        {
+            while (triples.MoveNext())
+            {
+                count++;
+            }
+
+            return count;
+        }
+
+        SolutionResults solutions = (SolutionResults)results;
         while (solutions.MoveNext())
         {
             count++;

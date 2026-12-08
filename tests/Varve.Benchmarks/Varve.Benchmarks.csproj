@@ -22,6 +22,11 @@
          their doc comments (ManifestReader, SubmoduleGuardTests), which this
          assembly does not compile. -->
     <NoWarn>$(NoWarn);CS1574</NoWarn>
+
+    <!-- The Oxigraph harness and the scripts beside it are not .NET: nothing
+         under oxigraph/ is an item of this project, and a local cargo
+         target/ (about a gigabyte) is never globbed (#381). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);oxigraph/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

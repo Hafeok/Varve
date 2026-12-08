@@ -187,3 +187,48 @@ oracle's disagreement is investigated against the specification and never
 adopted as the answer, so nothing depends on dotNetRDF for one.
 
 **The ledger.** No ruling here changes; ADR 0156's set holds the new one.
+
+## Amendment, 2026-12-08 — Oxigraph through a Rust harness (#381)
+
+Filed by the Oxigraph harness session (#381, part 1), unaccepted until the
+maintainer accepts it (ADR 0066). **The comparison with Oxigraph is no longer
+deferred.** "Oxigraph remains owed", above, is answered. This is how the
+comparison is made.
+
+- **A Rust program, not a dependency.** `tests/Varve.Benchmarks/oxigraph/harness/`
+  calls the `oxigraph` crate's public API and contains nothing of Oxigraph's
+  source (constraint 6). The crate is pinned exactly (`=0.5.13`), with
+  `Cargo.lock` checked in and every build `--locked`. The toolchain is pinned
+  by `rust-toolchain.toml` (1.100.1). The build profile is the one Oxigraph's
+  own published binaries use: its workspace `[profile.release]`, `lto = true`,
+  `codegen-units = 1`, `panic = "abort"`. Nothing targets the host's CPU.
+  The program has one other direct dependency, `sha2`, which is already in
+  the crate's own graph and so adds no crate.
+- **Outside every build.** No CI job runs cargo, no .NET project references
+  the harness, and nothing shipped depends on it. The register,
+  `Directory.Packages.props`, records NuGet packages and is unchanged. This
+  block records the crate instead: MIT OR Apache-2.0, it ships native code
+  (RocksDB, compiled from source by `oxrocksdb-sys`), and ADR 0009's ban does
+  not reach it because the ban binds shipped artifacts (this ADR's decision).
+  Dependabot has no cargo entry: a version bump is a deliberate re-measurement.
+- **The answer is checked before the time.** Each of Varve's exports writes
+  `expected.json`, Varve's own answer to each workload: a count, and for a
+  set of rows the SHA-256 of its canonical form (`Answers.cs`). The harness
+  computes the same from Oxigraph's answer and refuses to time a workload
+  whose answer differs.
+- **Durability is stated beside every write row.** Oxigraph's RocksDB store
+  does not sync its write-ahead log per write, and the crate offers no
+  per-write sync. Every write row therefore runs twice: with Oxigraph's
+  default, and with `Store::flush()` after every commit. The flush is a
+  memtable flush, and is never called synced. Varve has no setting that
+  relaxes its flush per commit, so the one pair at equal durability is memory
+  against memory.
+- **The pyoxigraph rows are history.** They stay in their milestone sections,
+  dated. Every in-process comparison is now made through the harness.
+  `differential.py` stays, because it times nothing: it records Oxigraph's
+  answers for `docs/spec/sparql-evaluation.md` §13.4.
+
+**The ledger.** Three rulings are added to `docs/decisions/benchmarking.md`,
+each unaccepted until the maintainer accepts it: `OxigraphThroughRustHarness`,
+`AnswerCheckedBeforeTime` and `DurabilityStatedPerWriteRow`. The rulings above
+them stand.

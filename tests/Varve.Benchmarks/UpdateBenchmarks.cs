@@ -132,7 +132,89 @@ internal static class UpdateWorkload
             File.WriteAllBytes(Path.Combine(directory, name + ".varve.nq"), RdfCanonicaliser.Canonicalise(CanonGraph.Build(shape)).NQuads.ToArray());
         }
 
+        (RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G)[] singles = StoreDataset.Build(1_000, offset: StoreDataset.Quads);
+        ArrayBufferWriter<byte> singlesFile = new();
+
+        foreach ((RdfTerm s, RdfTerm p, RdfTerm o, RdfTerm? g) in singles)
+        {
+            Write(singlesFile, s, p, o, g);
+        }
+
+        File.WriteAllBytes(Path.Combine(directory, "commit-singles.nq"), singlesFile.WrittenSpan.ToArray());
+        Answers.Write(Path.Combine(directory, "expected.json"), "update", "Varve.Benchmarks --update-export", ExpectedAsync(directory, singles).GetAwaiter().GetResult());
         Console.WriteLine($"Wrote the update and canonicalisation workloads to {directory}: {Moved():N0} quads moved per update.");
+    }
+
+    /// <summary>
+    /// Varve's answers to every workload the export writes, for the Oxigraph
+    /// harness's check (#381): the store after each insert, after the move
+    /// and its reverse, after each commit workload, and each scan's quads;
+    /// and the canonical documents' bytes.
+    /// </summary>
+    private static async Task<List<(string, Answers.Answer)>> ExpectedAsync(string directory, (RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G)[] singles)
+    {
+        List<(string, Answers.Answer)> answers = [];
+
+        void Add(string name, Answers.Answer answer)
+        {
+            answers.Add((name, answer));
+            Console.WriteLine($"{name,-44} {answer.Kind} {answer.Count,9:N0} {answer.Sha256}");
+        }
+
+        foreach (int count in UpdateBenchmarks.Sizes)
+        {
+            StoreDatasetType inserted = await StoreDatasetType.CreateAsync(new MemoryStorage(), new DatasetId(Guid.NewGuid()), new DatasetOptions { Clock = TimeProvider.System });
+            await SparqlUpdate.ExecuteAsync(inserted, SparqlParser.ParseUpdate(Encoding.UTF8.GetBytes(InsertData(count))), new UpdateOptions());
+            Add("insert-" + count.ToString(CultureInfo.InvariantCulture), All(inserted));
+            await inserted.DisposeAsync();
+        }
+
+        (RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G)[] quads = StoreDataset.Build(StoreDataset.Quads);
+        StoreDatasetType store = await StoreDataset.LoadAsync(quads, 10_000);
+        await SparqlUpdate.ExecuteAsync(store, SparqlParser.ParseUpdate(Encoding.UTF8.GetBytes(Move)), new UpdateOptions());
+        await SparqlUpdate.ExecuteAsync(store, SparqlParser.ParseUpdate(Encoding.UTF8.GetBytes(Back)), new UpdateOptions());
+
+        using (DatasetView view = store.Pin())
+        {
+            _ = view.TryInternalise(quads[3].P, out TermHandle predicate);
+            TermHandle[] subjects = [.. Enumerable.Range(0, 10_000).Select(i => view.TryInternalise(quads[i * 97].S, out TermHandle h) ? h : throw new InvalidOperationException("A lookup's subject is not in the store."))];
+            Answers.Answer every = Answers.Quads(view, TermHandle.None, TermHandle.None, GraphPattern.Any);
+            Add("delete-insert-where, the store after each pair", every);
+            Add("delete-insert-where, predicate 3 in named graphs", Answers.Quads(view, TermHandle.None, predicate, GraphPattern.AnyNamed));
+            Add("scan, every quad", every);
+            Add("scan, one predicate", Answers.Quads(view, TermHandle.None, predicate, GraphPattern.Any));
+            Add("scan, the default graph", Answers.Quads(view, TermHandle.None, TermHandle.None, GraphPattern.DefaultGraph));
+            Add("scan, 10,000 subject lookups", Answers.QuadsOfAll(view, subjects.Select(s => (s, TermHandle.None, GraphPattern.Any))));
+        }
+
+        await store.DisposeAsync();
+
+        StoreDatasetType first = await StoreDataset.LoadAsync(quads[..100_000], 100_000);
+        Answers.Answer loaded = All(first);
+        Add("commit, 100,000 quads in one transaction", loaded);
+        Add("commit, 100,000 quads in 100 transactions of 1,000", loaded);
+
+        foreach ((RdfTerm s, RdfTerm p, RdfTerm o, RdfTerm? g) in singles)
+        {
+            await first.CommitAsync(StoreDataset.Request([(s, p, o, g)], 0, 1));
+        }
+
+        Add("commit, 1,000 single-quad transactions into 100,000", All(first));
+        await first.DisposeAsync();
+
+        foreach (CanonShape shape in Enum.GetValues<CanonShape>())
+        {
+            string name = "canon-" + shape.ToString().ToLowerInvariant();
+            Add(name, Answers.Document(File.ReadAllBytes(Path.Combine(directory, name + ".varve.nq"))));
+        }
+
+        return answers;
+    }
+
+    private static Answers.Answer All(StoreDatasetType dataset)
+    {
+        using DatasetView view = dataset.Pin();
+        return Answers.Quads(view, TermHandle.None, TermHandle.None, GraphPattern.Any);
     }
 }
 
