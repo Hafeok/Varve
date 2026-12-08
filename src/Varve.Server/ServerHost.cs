@@ -642,6 +642,7 @@ internal static partial class ServerHost
             EventHubs = string.IsNullOrEmpty(settings.Events.EventHubs.Host) ? null : new EventHubsServer(settings.Events.EventHubs.Host, settings.Events.EventHubs.Hub!),
             ValidationReports = fleet.Projections,
             RowClassifications = fleet.Classifications,
+            InferenceClosures = fleet.Inference,
             Entailment = fleet.Entailment,
         };
         fleet.Resume = (name, cancellationToken) => EventDeclarationMove.ResumeAsync(options, fleet, name, cancellationToken);
@@ -716,7 +717,9 @@ internal static partial class ServerHost
                 spill,
                 cache,
                 open && dataset!.StorageFull,
-                datasets.DegradedOf(entry.Name)));
+                datasets.DegradedOf(entry.Name),
+                datasets.AwaitsShipping(entry.Name),
+                datasets.CopyContradictionOf(entry.Name)));
         }
 
         ManagementStatus management = fleet.Status;
@@ -815,6 +818,18 @@ internal static partial class ServerHost
             json.WriteEndObject();
         }
 
+        // Each shipping target of the dataset on this instance (ADR 0184 decision 11): its state, how far the
+        // target's log got and the position of its catalog beside it. Reported, and never a reason to be unready.
+        void Shipped(Utf8JsonWriter json, string name)
+        {
+            if (!DatasetName.TryParse(name, out DatasetName dataset))
+            {
+                return;
+            }
+
+            Shipping.Write(json, fleet.Shipping.StatusOf(dataset), fleet.Datasets.TryResolve(dataset, out Dataset? open) ? open.Head.Value : null);
+        }
+
         // Each binding's classification projection lag (ADR 0233): reported, and never a reason to be unready.
         void Classification(Utf8JsonWriter json, string name)
         {
@@ -833,6 +848,67 @@ internal static partial class ServerHost
             foreach ((string binding, long lag) in lags)
             {
                 json.WriteNumber(binding, lag);
+            }
+
+            json.WriteEndObject();
+        }
+
+        // Each materialising binding's state (ADR 0195 point 6): its lag, its held history,
+        // its clashes, and whether it is stopped. Reported, and never a reason to be unready.
+        void Inference(Utf8JsonWriter json, string name)
+        {
+            if (!DatasetName.TryParse(name, out DatasetName dataset))
+            {
+                return;
+            }
+
+            SortedDictionary<string, InferenceStatus> statuses = fleet.Inference.StatusOf(dataset);
+            if (statuses.Count == 0)
+            {
+                return;
+            }
+
+            json.WriteStartObject("inference");
+            foreach ((string binding, InferenceStatus status) in statuses)
+            {
+                json.WriteStartObject(binding);
+                json.WriteString("state", status.State);
+                json.WriteNumber("lag", status.Lag);
+                json.WriteNumber("heldFrom", status.HeldFrom);
+                json.WriteBoolean("inconsistent", status.Clashes > 0);
+                json.WriteNumber("clashes", status.Clashes);
+                json.WriteNumber("held", status.Held);
+                json.WriteNumber("peak", status.Peak);
+                if (status.PremiseSets is { } premiseSets)
+                {
+                    json.WriteNumber("premiseSets", premiseSets);
+                }
+
+                // Every cell of an asserted list the rules do not read is said, never skipped in silence (ADR 0197, amended 2026-11-24): the count, and the first twenty.
+                json.WriteNumber("unreadLists", status.UnreadLists.Count);
+                if (status.UnreadLists.Count > 0)
+                {
+                    json.WriteStartArray("unreadListCells");
+                    for (int i = 0; i < Math.Min(20, status.UnreadLists.Count); i++)
+                    {
+                        Varve.Inference.Store.Model.NamedUnreadList unread = status.UnreadLists[i];
+                        json.WriteStartObject();
+                        json.WriteString("graph", InferenceStatus.Text(unread.Graph));
+                        json.WriteString("cell", InferenceStatus.Text(unread.Cell));
+                        json.WriteString("reason", InferenceStatus.ReasonName(unread.Reason));
+                        json.WriteEndObject();
+                    }
+
+                    json.WriteEndArray();
+                }
+                if (status.Reached > 0 || status.State == "stopped (memory-limit)")
+                {
+                    // A binding stopped at its memory limit says it, even one stopped before it built (ADR 0195 point 6).
+                    json.WriteNumber("limit", status.Limit);
+                    json.WriteNumber("reached", status.Reached);
+                }
+
+                json.WriteEndObject();
             }
 
             json.WriteEndObject();
@@ -871,6 +947,21 @@ internal static partial class ServerHost
                     json.WriteStartObject(state.Name);
                     json.WriteString("state", state.State);
                     json.WriteString("role", Role(state.Role));
+
+                    // A copy that waits for its first shipping round says so (ADR 0185 decision 10).
+                    if (state.State == "awaiting-shipping" && state.Reason is { } awaits)
+                    {
+                        json.WriteString("reason", awaits);
+                    }
+
+                    // Declared a copy while it is written here (ADR 0185 decision 10): the writer keeps writing, and
+                    // the instance stays ready. The declaration is what is wrong.
+                    if (state.CopyContradiction is { } contradiction)
+                    {
+                        json.WriteString("declaration", "copy-declared-on-a-written-dataset");
+                        json.WriteString("reason", contradiction);
+                    }
+
                     Moving(json, state.Name);
 
                     if (state.Position is long position)
@@ -886,6 +977,8 @@ internal static partial class ServerHost
                     Standby(json, state);
                     Validation(json, state.Name);
                     Classification(json, state.Name);
+                    Shipped(json, state.Name);
+                    Inference(json, state.Name);
                     FullReads(json, state.Name);
                     json.WriteEndObject();
                 }
@@ -933,6 +1026,8 @@ internal static partial class ServerHost
                 Standby(json, state);
                 Validation(json, state.Name);
                 Classification(json, state.Name);
+                Shipped(json, state.Name);
+                Inference(json, state.Name);
                 FullReads(json, state.Name);
                 json.WriteEndObject();
             }

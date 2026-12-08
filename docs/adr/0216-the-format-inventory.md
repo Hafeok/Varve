@@ -11,6 +11,12 @@ answer that saved plans are versioned and positional, not read forever.
 amendment: a saved plan of an unknown format is refused with a message that
 tells the operator to plan again.
 
+**Amended 2026-11-16** (ADR 0068), by Replication part 2 (#166) for #117,
+filed unaccepted (ADR 0066) and accepted by the maintainer on 2026-11-18: the verification
+record and the result record join the inventory
+([ADR 0183](0183-object-store-verification-and-the-compatibility-page.md)).
+See the end.
+
 Records decision set [`the-format-inventory`](../decisions/the-format-inventory.md).
 
 ## Context
@@ -138,6 +144,27 @@ the release that introduced the version, from nuget.org:
 - **Analyzer rule.** None.
 - **Open questions owned.** None.
 
+## Amendment, 2026-11-16 — the verification record and the result record
+
+Filed unaccepted by Replication part 2 (#166) for #117 with ADR 0183
+(ADR 0066), and accepted by the maintainer on 2026-11-18.
+
+Two formats join the inventory, both **versioned**: a later release reads
+the format while it can, and an unknown one is answered by running
+`varve storage verify` again.
+
+- **The verification record** `varve-verification`, format 1, at a store's
+  root. One this build does not read is not a verification (ADR 0183
+  decision 4).
+- **The result record** under `testdata/object-stores/results/`, format 1,
+  which `eng/object-stores.cs` reads.
+
+No release has written either yet. Their fixture is `verification-next`,
+written by this branch as `store-next` is for derived format 6, and the
+release that ships them is their writer.
+
+**The ledger.** No ruling changes.
+
 ## Amendment, 2026-11-18 — `proof/` is reserved
 
 **Accepted — filed unaccepted by a cloud session for #340, 2026-11-18** (ADR
@@ -185,3 +212,17 @@ is written down, and a fixture holds it.
    doing so.
 
 Records decision `ProofIsReserved`.
+
+## Amendment, 2026-11-20 — the lineage record
+
+Filed by Replication part 2 (#166) under [ADR 0185](0185-promotion-across-copies-and-the-lineage-record.md), unaccepted (ADR 0066), and accepted by the maintainer on 2026-11-24.
+
+The lineage record `lineage` joins the inventory at format 1 (storage
+format §8.3): coordination, read conservatively (ADR 0217). Its fixture is
+added with the release that first writes it, as the inventory's row says.
+
+The writer record's format is unchanged. Its `trigger` and `released`
+gain the value `promotion`, which an older build reads as unknown and
+keeps as written.
+
+**The ledger.** No ruling changes.

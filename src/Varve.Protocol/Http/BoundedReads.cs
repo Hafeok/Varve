@@ -47,12 +47,22 @@ internal static class BoundedReads
         {
             await body(output, linked.Token).ConfigureAwait(false);
             await output.FlushAsync(linked.Token).ConfigureAwait(false);
+
+            // A write to a connection the client closed is discarded, not
+            // refused: a body can finish into nothing. That is ended too.
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                Tracing.EndedByTheClient(context, options);
+            }
+
             return;
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             // The client left. Nobody is listening for an answer; the pin is
-            // released with the response.
+            // released with the response. Said on the span and in the log
+            // (ADR 0112, amended 2026-11-20).
+            Tracing.EndedByTheClient(context, options);
             return;
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
@@ -113,11 +123,29 @@ internal static class BoundedReads
             detail = error.Message;
             members = ClassificationBehind(error);
         }
+        catch (InferenceBehindException error)
+        {
+            cut = ProblemType.InferenceBehind;
+            detail = error.Message;
+            members = InferenceBehind(error);
+        }
+        catch (EntailmentNotAvailableException error)
+        {
+            cut = ProblemType.EntailmentNotAvailable;
+            detail = error.Message;
+        }
+        catch (InferenceUnavailableException error)
+        {
+            // No Retry-After: waiting does not help (ADR 0195 point 6).
+            cut = ProblemType.InferenceUnavailable;
+            detail = error.Message;
+            members = InferenceUnavailable(error);
+        }
 
         if (!output.HasStarted && !response.HasStarted)
         {
             output.Discard();
-            if (cut == ProblemType.ValidationBehind || cut == ProblemType.ClassificationBehind)
+            if (cut == ProblemType.ValidationBehind || cut == ProblemType.ClassificationBehind || cut == ProblemType.InferenceBehind)
             {
                 response.Headers.RetryAfter = "1";
             }
@@ -140,6 +168,34 @@ internal static class BoundedReads
         m.String("binding", System.Text.Encoding.UTF8.GetString(error.Binding.Lexical));
         m.Number("position", error.Position.Value);
         m.Number("projectedPosition", error.Projected.Value);
+    };
+
+    /// <summary>The members of <c>inference-behind</c>: the binding, the position read, and the position its projection reached.</summary>
+    internal static Action<ProblemMembers> InferenceBehind(InferenceBehindException error) => m =>
+    {
+        m.String("binding", System.Text.Encoding.UTF8.GetString(error.Binding.Lexical));
+        m.Number("position", error.Position.Value);
+        m.Number("projectedPosition", error.Projected.Value);
+    };
+
+    /// <summary>
+    /// The members of <c>inference-unavailable</c>: the binding, why, the
+    /// failure's class (ADR 0242 ruling 2, amended 2026-11-19), the limit and
+    /// what the closure reached. A binding stopped at its memory limit is
+    /// <c>configuration</c>: a setting or the memory fixes it. One that failed
+    /// is <c>defect</c>: the same commit fails the same way again, and only a
+    /// version that fixes it does (ADR 0195 point 6).
+    /// </summary>
+    internal static Action<ProblemMembers> InferenceUnavailable(InferenceUnavailableException error) => m =>
+    {
+        m.String("binding", System.Text.Encoding.UTF8.GetString(error.Binding.Lexical));
+        m.String("reason", error.Failure is null ? "memory-limit" : "failed");
+        m.String("failure", error.Failure is null ? "configuration" : "defect");
+        if (error.Failure is null)
+        {
+            m.Number("limit", error.Limit.Value);
+            m.Number("reached", error.Reached.Value);
+        }
     };
 
     /// <summary>The members of <c>validation-behind</c>: the binding, the position read, and the position its projection reached.</summary>

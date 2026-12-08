@@ -39,12 +39,18 @@
   <Import Project="ShippedRuntime.props" />
 
   <ItemGroup>
+    <!-- The compatibility page's states (ADR 0184 decision 9), written by eng/object-stores.cs. -->
+    <EmbeddedResource Include="object-store-providers.txt" LogicalName="Varve.Server.object-store-providers.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Varve.Classification/Varve.Classification.csproj" />
     <ProjectReference Include="../Varve.Events/Varve.Events.csproj" />
     <ProjectReference Include="../Varve.Protocol/Varve.Protocol.csproj" />
     <ProjectReference Include="../Varve.Protocol.Client/Varve.Protocol.Client.csproj" />
     <ProjectReference Include="../Varve.Sparql.Store/Varve.Sparql.Store.csproj" />
     <ProjectReference Include="../Varve.Shacl.Store/Varve.Shacl.Store.csproj" />
+    <ProjectReference Include="../Varve.Inference.Store/Varve.Inference.Store.csproj" />
     <ProjectReference Include="../Varve.Store/Varve.Store.csproj" />
     <ProjectReference Include="../Varve.Store.ObjectStorage/Varve.Store.ObjectStorage.csproj" />
     <ProjectReference Include="../Varve.Store.Azure/Varve.Store.Azure.csproj" />

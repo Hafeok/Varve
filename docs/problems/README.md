@@ -59,10 +59,14 @@ is the request id, also carried as `Varve-Request-Id`.
 | [`dataset-behind`](dataset-behind.md) | 503 | `position`, `appliedPosition` | This instance has not applied the dataset position asked for. |
 | [`validation-behind`](validation-behind.md) | 503 | `binding`, `position`, `projectedPosition` | The validation report has not reached the position asked for. |
 | [`classification-behind`](classification-behind.md) | 503 | `binding`, `position`, `projectedPosition` | The classification has not reached the position asked for. |
+| [`entailment-not-available`](entailment-not-available.md) | 403 |  | The materialised closure is not available to this caller. |
+| [`inference-behind`](inference-behind.md) | 503 | `binding`, `position`, `projectedPosition` | The closure has not reached the position asked for. |
+| [`inference-unavailable`](inference-unavailable.md) | 503 | `binding`, `reason`, `failure`, `limit`, `reached` | The binding's materialised closure is not available. |
 | [`row-not-writable`](row-not-writable.md) | 403 |  | The request writes a row outside the writable subject set. |
 | [`writer-moved`](writer-moved.md) | 503 | `epoch`, `requestId`, `reason` | The instance a write was forwarded to no longer writes the dataset. |
 | [`writer-stepped-down`](writer-stepped-down.md) | 503 | `reason` | The writer released the dataset and commits nothing more. |
 | [`takeover-refused`](takeover-refused.md) | 409 | `reason`, `epoch` | This instance refuses to take the dataset over. |
+| [`dataset-is-replica`](dataset-is-replica.md) | 409 | `reason` | The dataset is a replica and takes no write. |
 | [`reader-forgotten`](reader-forgotten.md) | 503 |  | This instance's reader record was forgotten; it attaches again. |
 | [`read-unannounced-extent-gone`](read-unannounced-extent-gone.md) | 503 |  | An unannounced read found an extent gone. |
 | [`load-spill-damaged`](load-spill-damaged.md) | 503 |  | A bulk load's spill was damaged; nothing was committed. |
