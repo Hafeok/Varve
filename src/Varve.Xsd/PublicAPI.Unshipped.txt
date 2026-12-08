@@ -347,6 +347,7 @@ static Varve.Xsd.XsdDecimal.Subtract(Varve.Xsd.XsdDecimal left, Varve.Xsd.XsdDec
 static Varve.Xsd.XsdDecimal.TryAbs(Varve.Xsd.XsdDecimal value, out Varve.Xsd.XsdDecimal result) -> bool
 static Varve.Xsd.XsdDecimal.TryAdd(Varve.Xsd.XsdDecimal left, Varve.Xsd.XsdDecimal right, out Varve.Xsd.XsdDecimal result) -> bool
 static Varve.Xsd.XsdDecimal.TryDivide(Varve.Xsd.XsdDecimal left, Varve.Xsd.XsdDecimal right, out Varve.Xsd.XsdDecimal result) -> bool
+static Varve.Xsd.XsdDecimal.TryFromDouble(Varve.Xsd.XsdDouble value, out Varve.Xsd.XsdDecimal result) -> bool
 static Varve.Xsd.XsdDecimal.TryMultiply(Varve.Xsd.XsdDecimal left, Varve.Xsd.XsdDecimal right, out Varve.Xsd.XsdDecimal result) -> bool
 static Varve.Xsd.XsdDecimal.TryNegate(Varve.Xsd.XsdDecimal value, out Varve.Xsd.XsdDecimal result) -> bool
 static Varve.Xsd.XsdDecimal.TryParse(System.ReadOnlySpan<byte> utf8, out Varve.Xsd.XsdDecimal value) -> bool

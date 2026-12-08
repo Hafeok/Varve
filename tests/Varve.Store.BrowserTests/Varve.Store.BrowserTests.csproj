@@ -40,6 +40,7 @@
          desktop backends. -->
     <Compile Include="../Varve.Store.Tests/StorageContractCases.cs" Link="StorageContractCases.cs" />
     <Compile Include="../Varve.AotSmoke/Shacl.cs" Link="ShaclSmoke.cs" />
+    <Compile Include="../Varve.AotSmoke/DecimalFromDouble.cs" Link="DecimalFromDouble.cs" />
   </ItemGroup>
 
   <ItemGroup>

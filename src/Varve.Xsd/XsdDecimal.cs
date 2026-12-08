@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System;
+using System.Runtime.CompilerServices;
 using DecisionDriven;
 using DecisionDriven.Ledger.Varve;
 
@@ -98,6 +99,79 @@ public readonly struct XsdDecimal : IEquatable<XsdDecimal>, IComparable<XsdDecim
 
         value = new XsdInteger((long)integral);
         return true;
+    }
+
+    /// <summary>
+    /// The <c>xsd:decimal</c> numerically closest to a double, as XPath
+    /// Functions and Operators 3.1 §19.1.2.3 casts one: of two equally close,
+    /// the one closer to zero. False for NaN and the infinities (FOCA0002) and
+    /// for a value too large to represent (FOCA0001).
+    /// </summary>
+    /// <remarks>
+    /// Computed from the double's bits with integer arithmetic, so the answer
+    /// is the same on every runtime: the double is <c>m × 2^e</c> exactly, and
+    /// <c>m × 10¹⁸ × 2^e</c> is rounded to an integer. <c>m</c> has at most 53
+    /// bits and 10¹⁸ fewer than 60, so the product fits a <see cref="UInt128"/>
+    /// before the shift. A tie is possible: a double that is an odd multiple
+    /// of 2⁻¹⁹ ends in a 5 at the nineteenth fractional digit.
+    /// </remarks>
+    [HotPath(typeof(BriefHardConstraints.AllocationPerQuadIsADefect))]
+    public static bool TryFromDouble(XsdDouble value, out XsdDecimal result)
+    {
+        double number = value.Value;
+
+        if (!double.IsFinite(number))
+        {
+            result = default;
+            return false;
+        }
+
+        ulong bits = Unsafe.BitCast<double, ulong>(number);
+        bool negative = (bits >> 63) != 0;
+        int biased = (int)((bits >> 52) & 0x7FF);
+        ulong fraction = bits & 0xF_FFFF_FFFF_FFFF;
+
+        // A subnormal has no implicit leading bit and the exponent of the
+        // smallest normal.
+        ulong significand = biased == 0 ? fraction : fraction | (1UL << 52);
+        int exponent = (biased == 0 ? 1 : biased) - 1075;
+
+        UInt128 scaled = (UInt128)significand * ScaleFactorUnsigned;
+        UInt128 magnitude;
+
+        if (exponent >= 0)
+        {
+            // An integral double: exact, or too large. Every shift past the
+            // leading zeros overflows, and so does the limit's check below.
+            if (scaled != 0 && exponent >= (int)UInt128.LeadingZeroCount(scaled))
+            {
+                result = default;
+                return false;
+            }
+
+            magnitude = scaled << exponent;
+        }
+        else if (-exponent >= 128)
+        {
+            // Below 2⁻¹²⁸ × 2¹¹³: under half of 10⁻¹⁸, so it rounds to zero.
+            magnitude = 0;
+        }
+        else
+        {
+            int shift = -exponent;
+            magnitude = scaled >> shift;
+            UInt128 remainder = scaled - (magnitude << shift);
+            UInt128 half = UInt128.One << (shift - 1);
+
+            // Over half rounds away from zero; exactly half, toward it.
+            if (remainder > half)
+            {
+                magnitude++;
+            }
+        }
+
+        // Negative zero, and a negative value that rounds to zero, are zero.
+        return FromMagnitude(magnitude, negative && magnitude != 0, out result);
     }
 
     /// <summary>The nearest <see cref="double"/>.</summary>

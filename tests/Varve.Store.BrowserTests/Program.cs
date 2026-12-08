@@ -88,6 +88,10 @@ internal static partial class Program
             }
 
             await ShaclAsync(report);
+
+            string decimals = Varve.AotSmoke.DecimalFromDoubleSmoke.Run();
+            report.Line(decimals);
+            report.Check("A double cast to xsd:decimal is the nearest decimal, as on the desktop", decimals == Varve.AotSmoke.DecimalFromDoubleSmoke.Expected);
         }
         catch (Exception e)
         {

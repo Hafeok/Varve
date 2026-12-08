@@ -25,6 +25,10 @@ It runs, and reports every check of:
   pattern, a recursive `sh:node` and a SHACL-SPARQL constraint, and `REGEX`
   and `REPLACE` run with XPath syntax. The answers, among them the SHA-256 of
   the report's canonical form, must be the desktop's.
+- **a double cast to `xsd:decimal`** (#439): `../Varve.AotSmoke/DecimalFromDouble.cs`,
+  which the AOT smoke and `Varve.Xsd.Tests` run too. The nearest decimal,
+  ties toward zero, for the pinned doubles: one line every runtime must print
+  the same.
 
 The page loads it twice. `index.html` starts .NET in a dedicated worker, where
 synchronous access handles exist: both backends run, and `OpenAsync` must
