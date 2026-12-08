@@ -34,6 +34,7 @@ namespace Varve.Server;
 /// is kept as <see cref="DatasetState.Failed"/> with its reason, and tried
 /// again on every round.
 /// </summary>
+[Contract(typeof(TheManagementPlane.ADatasetBeingOpenedIsListedOpening), Role = "the datasets this instance holds, each listed open, opening, closed or failed")]
 internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministration, IAsyncDisposable
 {
     private readonly Lock _gate = new();

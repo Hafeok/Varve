@@ -59,6 +59,8 @@ decisions:
     statement: "varve:placedOn names the instance that writes a dataset, by default the system writer's; a change is made by the old writer abdicating with the reason placement when it applies the change, and the newly placed instance claiming after it observes the release"
     accepted-by: mailto:emil@okkels-klein.dk
     accepted-at: 2026-10-19T00:00:00Z
+  - key: ADatasetBeingOpenedIsListedOpening
+    statement: "A declared dataset this instance is opening, with no open or failed attempt to show since it last held nothing, is listed opening with a reason, and readiness lists it opening and is not ready; closed is a dataset declared closed or placed elsewhere, and a dataset that failed stays failed, with its reason, while its open is tried again; amended 2026-12-08"
   - key: ClaimsHoldOffAfterAStoreFailure
     statement: "A member whose open or write against the store fails for a dataset holds off before it claims that dataset again: one claim round at first, doubled with each failure in a row to a cap of 30 seconds, each wait drawn between half the step and all of it and never less than one whole round; a successful open as the writer resets it; added by the amendment of 2026-11-10"
     accepted-by: mailto:emil@okkels-klein.dk
