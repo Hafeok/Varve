@@ -31,7 +31,7 @@ Amends **0119** (`inference-behind`, `inference-unavailable`) and **0242**
 **Amended 2026-11-25** (ADR 0068), by #412, a 1.0 blocker: no reader waits
 for a pass. Readiness reads a snapshot each pass publishes, a closure keeps
 its clashes per pass, a stop cancels a pass, and explain waits at most a
-read's bound (point 6). Filed unaccepted; the amendment is at the end.
+read's bound (point 6). Accepted 2026-12-08; the amendment is at the end.
 
 ## Context
 
@@ -719,8 +719,8 @@ state.
 
 ## Amendment, 2026-11-25 — no reader waits for a pass
 
-Filed unaccepted by #412, on the maintainer's rulings of 2026-11-25 (B1 to
-B5). It amends point 6: readiness, the clashes it reports, explain at the
+Filed by #412, on the maintainer's rulings of 2026-11-25 (B1 to
+B5), and accepted by the maintainer on 2026-12-08. It amends point 6: readiness, the clashes it reports, explain at the
 projection's position, and a stop. The ledger holds it as
 `ReadinessFromAPublishedSnapshot`, `ClashesKeptPerPass`,
 `ShutdownCancelsAPass` and `ExplainWaitsAtMostTheReadBound`.
