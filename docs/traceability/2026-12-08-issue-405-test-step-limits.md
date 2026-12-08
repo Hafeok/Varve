@@ -13,7 +13,7 @@
 | **Tool** | Claude Code 2.1.339, a cloud session. Not the maintainer's delegate (ADR 0239 point 1) |
 | **Model** | *Left for the maintainer.* This tool's configuration keeps model identifiers out of every file it pushes, so the maintainer fills it in from the session's metadata (ADR 0033, ADR 0241 point 3). |
 | **Session identifier** | `session_01NbWSYRovpUc3cXpLN5AL6Y` |
-| **Branch** | `claude/test-step-limits-405`, from `main` |
+| **Branch** | `claude/test-step-limits-405`, from `claude/release-sbom-merge-333` at 58c3e6ca, so it carries #432's and #433's commits until they land. First recorded here as "from `main`", which was wrong (corrected 2026-12-08) |
 | **ADRs** | ADR 0007 amended 2026-12-08, filed unaccepted: `HangDumpForEveryTestProject`, to supersede `HangDumpForTheStoreTests` once accepted |
 
 ## The prompts
