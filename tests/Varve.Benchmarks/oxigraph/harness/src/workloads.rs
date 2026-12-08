@@ -200,8 +200,10 @@ pub fn bsbm(dir: &Path) -> Result<bool, Failure> {
     Ok(all_agree)
 }
 
-/// Reads every solution or triple of a query and counts them. Triples are
-/// counted as distinct, as the answer check counts them.
+/// Reads every solution or triple of a query and counts them, as Varve's
+/// benchmark and pyoxigraph's script do: no set is built inside the time. The
+/// check before the first run has already found the triples distinct and equal
+/// to Varve's, and each timed run's count must still be Varve's.
 fn count_results(store: &Store, query: &PreparedSparqlQuery) -> Result<u64, Failure> {
     use oxigraph::sparql::QueryResults;
     Ok(match query.clone().on_store(store).execute()? {
@@ -214,11 +216,12 @@ fn count_results(store: &Store, query: &PreparedSparqlQuery) -> Result<u64, Fail
             n
         }
         QueryResults::Graph(triples) => {
-            let mut set = std::collections::HashSet::new();
+            let mut n = 0;
             for t in triples {
-                set.insert(t?);
+                t?;
+                n += 1;
             }
-            set.len() as u64
+            n
         }
         QueryResults::Boolean(_) => 1,
     })
