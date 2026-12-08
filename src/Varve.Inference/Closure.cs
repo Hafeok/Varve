@@ -284,6 +284,17 @@ public sealed partial class Closure
     }
 
     /// <summary>
+    /// Applies an exact delta, as <see cref="Apply(ReadOnlySpan{Fact}, ReadOnlySpan{Fact}, CancellationToken)"/>
+    /// does with no cancellation: the overload preview.23 shipped, which a
+    /// pass that must be stoppable does not call (ADR 0195 point 6, amended
+    /// 2026-11-25).
+    /// </summary>
+    /// <returns>The facts whose membership in the closure changed, as the overload with a token answers.</returns>
+    /// <exception cref="ClosureLimitExceededException">The closure would pass its budget. It is then partly applied, and its owner drops it.</exception>
+    public IReadOnlyCollection<Fact> Apply(ReadOnlySpan<Fact> asserted, ReadOnlySpan<Fact> retracted) =>
+        Apply(asserted, retracted, CancellationToken.None);
+
+    /// <summary>
     /// Applies an exact delta: <paramref name="retracted"/> were explicit and
     /// are not, <paramref name="asserted"/> were not and are. The closure
     /// after equals the closure of the explicit facts after, from scratch
@@ -304,7 +315,7 @@ public sealed partial class Closure
     /// thousand rule firings (ADR 0195 point 6, amended 2026-11-25). The
     /// closure is then partly applied, and its owner drops it.
     /// </exception>
-    public IReadOnlyCollection<Fact> Apply(ReadOnlySpan<Fact> asserted, ReadOnlySpan<Fact> retracted, CancellationToken cancellationToken = default)
+    public IReadOnlyCollection<Fact> Apply(ReadOnlySpan<Fact> asserted, ReadOnlySpan<Fact> retracted, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _cancellation = cancellationToken;
@@ -688,7 +699,7 @@ public sealed partial class Closure
     }
 }
 
-/// <summary>The facts a closure holds itself, as a collection: what <see cref="Closure.Apply"/> answers for one that held nothing before.</summary>
+/// <summary>The facts a closure holds itself, as a collection: what <see cref="Closure.Apply(ReadOnlySpan{Fact}, ReadOnlySpan{Fact}, CancellationToken)"/> answers for one that held nothing before.</summary>
 internal sealed class Held(FactSet facts) : IReadOnlyCollection<Fact>
 {
     public int Count => facts.Count;
