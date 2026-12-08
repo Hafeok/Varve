@@ -10,7 +10,10 @@
 # - Anonymous mode, not production, in place of Entra: no identity provider
 #   is reachable from the cluster. The sample's OIDC settings stay; anonymous
 #   mode reads none of them.
-# - No Web UI: the image is built without the bundle.
+# - No Web UI: the image is built without the bundle, so its
+#   VARVE__WEBUI__PATH (/app/webui) holds no index.html. The path is unset
+#   here as well as Enabled false, because the settings check refuses that
+#   path even with Enabled false (#425), and the server would not start.
 # - A quarter of a CPU and 512 MiB requested per pod, not one CPU and 2 GiB,
 #   so that three pods fit on one runner.
 apiVersion: apps/v1
@@ -64,6 +67,8 @@ spec:
               value: "false"
             - name: VARVE__WEBUI__ENABLED
               value: "false"
+            - name: VARVE__WEBUI__PATH
+              value: ""
           resources:
             requests:
               cpu: 250m
