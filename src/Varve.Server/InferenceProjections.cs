@@ -293,7 +293,7 @@ internal sealed partial class InferenceProjections : IInferenceClosures, IAsyncD
 
     /// <summary>One binding's projection, its feed, and its closure as the seam reads it.</summary>
     [Contract(typeof(TheInferenceProjection.ShutdownCancelsAPass), Role = "a binding's feed, stopped by cancelling its pass")]
-    private sealed class Entry : IInferenceClosure, IAsyncDisposable
+    internal sealed class Entry : IInferenceClosure, IAsyncDisposable
     {
         private readonly IDerivedStore? _cache;
         private readonly TimeSpan _wait;

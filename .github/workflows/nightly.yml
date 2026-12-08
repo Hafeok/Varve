@@ -379,12 +379,13 @@ jobs:
           path: artifacts/closure-budget
           if-no-files-found: warn
 
-  # #412 (ADR 0195 point 6, amended 2026-11-25): no reader waits for a
-  # binding's pass. At REC M, under both profiles, per graph and cross-graph,
-  # what readiness reads must answer within 100 ms in process during a cold
-  # build, idle and beside each commit; explain within 2.5 s beside a commit
-  # and during a build; and a cancelled build must return within 10 s
-  # (Varve:Inference:StopWait). The gate exits 1 past a bound.
+  # #412 (ADR 0195 point 6, amended 2026-11-25 and 2026-12-08): the figures
+  # of what a binding's pass makes a reader wait. At REC M, under both
+  # profiles, per graph and cross-graph: the worst probe of what readiness
+  # reads during a cold build, idle and beside each commit; explain beside a
+  # commit and during a build; and a cancelled build's return, each beside a
+  # reference, with the collector's pauses. Reported, never failed: the gate
+  # is the pull request's, a pass held open, and keeps no clock.
   pass-waits:
     name: pass waits (REC ${{ matrix.run }})
     if: github.ref == 'refs/heads/main' && (github.event.schedule == '41 2 * * *' || inputs.run == 'night' || inputs.run == 'pass waits')

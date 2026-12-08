@@ -877,3 +877,46 @@ amendment to point 5.
 this narrows for inference and does not change otherwise), 0119
 (`inference-behind`, unchanged), 0197 point 5 (what a clash is, unchanged)
 and 0199 (explain's proof, unchanged). No conflict.
+
+## Amendment, 2026-12-08 — the gate keeps no clock
+
+Filed unaccepted (ADR 0066) by #416, on the maintainer's ruling of
+2026-12-08. It replaces the paragraph **Bounds held** of the amendment of
+2026-11-25. It changes no ruling and no ledger key.
+
+**What happened.** On #416's head 755e8d8f, the hosted `pipeline
+(devcontainer)` job failed `InferencePassServerTests`: the slowest of 87
+readiness probes during a cold build took 541 ms against the test's bound
+of 500 ms. On the same head, `build (ubuntu-latest)` and `build
+(windows-latest)` passed it. Locally it passed three of three with every
+core loaded, and the whole `Varve.Server.Tests` passed twice.
+
+**What the probe could have waited on: nothing a pass holds.** Readiness
+reads the binding's status through `InferenceProjections.StatusOf`:
+- the registry's lock, held only to list the entries; no pass takes it;
+- `Entry.Status`, which reads the snapshot and the running pass with
+  `Volatile.Read`, no lock.
+
+The rest of the answer reads the dataset's and the management plane's
+fields, and nothing of inference. So the 541 ms was the process paused, by a
+collection during the build or the runner, not a wait on the pass.
+`InferencePassHeldOpenTests` shows it without a clock, below.
+
+**The ruling.**
+- **The gate keeps no clock.** A pass is held open inside its read of the
+  store, for as long as the test likes. Beside it, three things are each
+  shown to return:
+  - what readiness reads of the binding, naming the pass;
+  - explain at the projection's position, answering `inference-behind` and
+    naming the pass;
+  - a stop, which abandons the pass after the stop's wait.
+
+  A probe that waited on the pass would never return while it is held. A
+  mutant whose snapshot read takes the pass's lock fails the test.
+- **Wall-clock figures are the benchmark's, reported and not held.**
+  - `Varve.Benchmarks --pass-waits` reports each phase's worst beside a
+    reference, and the collector's pauses so far. It no longer fails a run.
+  - The pull request's tests no longer hold a probe, explain or a cancel
+    to a time. `InferencePassServerTests` reports its slowest probes.
+  - A SIGTERM during a build must still end the process within the
+    shipped grace period, 30 s, three times the stop's wait.

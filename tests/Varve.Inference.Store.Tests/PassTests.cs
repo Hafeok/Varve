@@ -3,7 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,16 +20,14 @@ namespace Varve.Inference.Store.Tests;
 /// ADR 0195 point 6, amended 2026-11-25: what a projection published at the
 /// end of its last pass is read without waiting for the pass running now; a
 /// pass is named while it runs; explain answers <c>inference-behind</c>
-/// rather than wait past its bound; and a cancelled pass ends within a
-/// thousand rule firings, dropping its closures and saving nothing.
+/// after its wait; and a cancelled pass ends, dropping its closures and
+/// saving nothing. No figure here is held to a clock (ADR 0195, amended
+/// 2026-12-08): the benchmark reports them.
 /// </summary>
 public class PassTests
 {
     private static readonly RdfTerm Type = IriOf(RdfNs + "type");
     private static readonly RdfTerm Next = Ex("next");
-
-    // A probe's bound here: far under a probe's one second, and far over a field read on a loaded runner.
-    private static readonly TimeSpan ProbeBound = TimeSpan.FromMilliseconds(200);
 
     [Fact]
     public async Task during_a_cold_build_the_snapshot_and_the_pass_answer_at_once()
@@ -50,13 +47,10 @@ public class PassTests
         {
             // A pass publishes before it moves the position: read in this order, the snapshot is never behind it.
             Position seen = projection.Position;
-            Stopwatch probe = Stopwatch.StartNew();
             InferenceSnapshot snapshot = projection.Snapshot;
             Assert.True(snapshot.Position >= seen, $"the snapshot at {snapshot.Position.Value} is behind the position {seen.Value}");
             int clashes = projection.Clashes().Count;
             InferencePass? running = projection.Pass;
-            probe.Stop();
-            Assert.True(probe.Elapsed < ProbeBound, $"a probe during the build took {probe.Elapsed.TotalMilliseconds:F0} ms");
             if (!build.IsCompleted)
             {
                 // What the last whole pass left: the empty projection's, not the build's part way.
@@ -77,7 +71,7 @@ public class PassTests
     }
 
     [Fact]
-    public async Task explain_during_a_pass_answers_behind_within_its_wait()
+    public async Task explain_during_a_pass_answers_behind_after_its_wait()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Dataset dataset = await LongBuildAsync(ct);
@@ -87,24 +81,19 @@ public class PassTests
         await PassAsync(projection, build);
 
         // At the projection's position, the live closures are the pass's: explain waits its bound for them, then says it is behind.
-        Stopwatch waited = Stopwatch.StartNew();
         (InferenceReadOutcome outcome, Explanation? explanation) = await projection.ExplainAsync(projection.Position, null, Ex("n0"), Next, Ex("n2"), ct);
-        waited.Stop();
         Assert.False(build.IsCompleted, "the build ended before explain could ask beside it");
         Assert.Equal(InferenceReadOutcome.Behind, outcome);
         Assert.Null(explanation);
-        Assert.True(waited.Elapsed < TimeSpan.FromMilliseconds(300) + TimeSpan.FromSeconds(1), $"explain waited {waited.Elapsed.TotalMilliseconds:F0} ms");
 
-        // Above it, behind at once, as before.
-        waited.Restart();
+        // Above it, behind, as before.
         (outcome, _) = await projection.ExplainAsync(head.Position, null, Ex("n0"), Next, Ex("n2"), ct);
         Assert.Equal(InferenceReadOutcome.Behind, outcome);
-        Assert.True(waited.Elapsed < ProbeBound + TimeSpan.FromMilliseconds(300));
         await build;
     }
 
     [Fact]
-    public async Task a_cancelled_build_ends_at_once_keeps_its_position_and_saves_nothing()
+    public async Task a_cancelled_build_ends_keeps_its_position_and_saves_nothing()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Dataset dataset = await LongBuildAsync(ct);
@@ -119,11 +108,8 @@ public class PassTests
         await PassAsync(projection, build);
         await Task.Delay(100, ct);
         Assert.False(build.IsCompleted, "the build ended before it could be cancelled");
-        Stopwatch ended = Stopwatch.StartNew();
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => build);
-        ended.Stop();
-        Assert.True(ended.Elapsed < TimeSpan.FromSeconds(2), $"the cancelled build ended {ended.Elapsed.TotalMilliseconds:F0} ms after the cancel");
 
         Assert.True(projection.Abandoned);
         Assert.Null(projection.Pass);
