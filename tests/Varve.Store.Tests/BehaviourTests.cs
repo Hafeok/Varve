@@ -418,6 +418,81 @@ public class BehaviourTests
         }
     }
 
+    /// <summary>
+    /// #451: a commit with many fresh terms answers each of them from an index
+    /// of its allocations, built once, rather than a scan per lookup — the
+    /// scan made reading a bulk load's commit quadratic in its size. Every
+    /// handle answers what the pin answers, from one thread and from many
+    /// racing to build the index.
+    /// </summary>
+    [Fact]
+    public async Task a_commit_with_many_allocations_names_each_as_the_pin_does()
+    {
+        const int Quads = 2_000;
+        const int Threads = 16;
+        await using Dataset dataset = await T.Open(new MemoryStorage());
+        CommitRequestBuilder request = new();
+
+        for (int i = 0; i < Quads; i++)
+        {
+            if (i % 3 == 0)
+            {
+                request.Assert(T.Iri("s" + i), T.Iri("p" + (i % 7)), T.Literal("o" + i), T.Iri("g" + (i % 5)));
+            }
+            else
+            {
+                request.Assert(T.Iri("s" + i), T.Iri("p" + (i % 7)), T.Literal("o" + i));
+            }
+        }
+
+        await dataset.CommitAsync(request, T.Ct);
+        using DatasetView pin = dataset.Pin();
+        Commit first = (await Take(dataset.Subscribe(new Position(0), SubscriptionFilter.All, T.Ct), 1)).Single();
+        Assert.True(first.Allocations.Length > 16, "The commit is small enough to be scanned: it tests nothing.");
+
+        TermHandle[] handles = [.. first.Delta.Asserted.ToArray().SelectMany(q => new[] { q.Subject, q.Predicate, q.Object, q.Graph }).Where(h => !h.IsNone)];
+        string[] expected = [.. handles.Select(h => pin.TryExternalise(h, out RdfTerm? term) ? T.Render(term!) : throw new InvalidOperationException("The pin cannot name its own handle."))];
+
+        foreach (TermAllocation allocation in first.Allocations.Span)
+        {
+            Assert.True(first.TryExternalise(allocation.Handle, out RdfTerm? term));
+            Assert.Equal(T.Render(allocation.Term), T.Render(term!));
+        }
+
+        Commit shared = (await Take(dataset.Subscribe(new Position(0), SubscriptionFilter.All, T.Ct), 1)).Single();
+        using Barrier start = new(Threads);
+        Task<string?[]>[] readers = new Task<string?[]>[Threads];
+
+        for (int t = 0; t < Threads; t++)
+        {
+            int offset = t * (handles.Length / Threads);
+            readers[t] = Task.Factory.StartNew(
+                () =>
+                {
+                    start.SignalAndWait(T.Ct);
+                    string?[] answers = new string?[handles.Length];
+
+                    for (int i = 0; i < handles.Length; i++)
+                    {
+                        int at = (offset + i) % handles.Length;
+                        answers[at] = shared.TryExternalise(handles[at], out RdfTerm? term) ? T.Render(term!) : null;
+                    }
+
+                    return answers;
+                },
+                T.Ct,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+
+        foreach (string?[] answers in await Task.WhenAll(readers))
+        {
+            Assert.Equal(expected, answers);
+        }
+
+        Assert.False(first.TryExternalise(TermHandle.None, out _));
+    }
+
     [Fact]
     public async Task disposing_waits_for_the_commit_in_the_sequencer_and_later_commits_are_unavailable()
     {
