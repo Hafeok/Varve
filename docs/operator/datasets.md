@@ -123,7 +123,7 @@ The same graphs, one resource at a time, under the management plane's token:
 
 | Resource | Methods |
 |---|---|
-| `/manage/datasets` | `GET`: the datasets the caller administers, each with its state, storage and this instance's role (`writer`, `standby`, `follower` or `elsewhere`) |
+| `/manage/datasets` | `GET`: the datasets the caller administers, each with its state (`open`; `opening`, while this instance opens it; `closed`, declared closed or served elsewhere; or `failed`, with why), storage and this instance's role (`writer`, `standby`, `follower` or `elsewhere`) |
 | `/manage/datasets/{name}` | `GET` the declaration as TriG, its graph's version as `ETag`; `PUT` replaces it, `PATCH` replaces the values of each subject and property the body states; `DELETE` removes it, and only a dataset declared closed |
 | `…/settings` | `GET` the declared settings as JSON; `PUT` and `PATCH` take TriG stating the dataset node's settings |
 | `…/state` | `GET` this instance's state and role, with the declaration's graph version as `ETag`, the same tag the declaration sends; `PUT {"state": "open"}` or `{"state": "closed"}` declares it, and every instance converges; `PUT {"takeover": {"epoch": n}}` asks this instance to take the dataset over from epoch `n` ([The fleet](fleet.md), ADR 0179) |

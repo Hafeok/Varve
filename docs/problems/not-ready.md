@@ -25,6 +25,10 @@
 An operator: read `datasets` and `management`, which give each reason, then:
 - a dataset failed or behind: its reason says why; `Varve:Health:ReadyLag`
   sets how far a projection may lag;
+- a dataset `opening`: this instance is opening it, and a file dataset may be
+  waiting for a lease another process holds, up to `Varve:Lease:WaitFor`
+  (ADR 0116). `varve lease` names the holder. If the open fails, the dataset
+  is `failed` with why, and it stays `failed` while it is tried again;
 - `bootstrap` `mismatch`: start the system writer once with `varve serve
   --record-bootstrap`, or put `Varve:Manage:BootstrapOperators` back;
 - `superseded`, or a lag past `Varve:Fleet:AllowedLag`: check
