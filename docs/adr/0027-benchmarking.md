@@ -223,10 +223,25 @@ comparison is made.
   memtable flush, and is never called synced. Varve has no setting that
   relaxes its flush per commit, so the one pair at equal durability is memory
   against memory.
+- **What the check found.** One behaviour, the first of §13.4 in
+  `docs/spec/sparql-evaluation.md`: Oxigraph stores typed literals by value,
+  so `"0123"^^xsd:integer` comes back as `"123"`. `expected.json` also
+  carries a diagnostic hash, Varve's answer with `xsd:integer` and
+  `xsd:decimal` made canonical. It says why a check failed and never lets a
+  run be timed. On 2026-12-08 Oxigraph's answer equalled it exactly on BSBM
+  Q10 and on every `StoreDataset` workload whose answer holds an object
+  literal. Those rows are not timed, pending the maintainer's ruling on #381
+  on whether "equal by value" may be timed, labelled.
+- **A stall is not a time.** With eight writers each calling `Store::flush()`
+  after every commit, RocksDB stopped making progress (#434). The harness's
+  watchdog reports such a row as stalled, with no time, and exits non-zero.
 - **The pyoxigraph rows are history.** They stay in their milestone sections,
-  dated. Every in-process comparison is now made through the harness.
+  dated. Every in-process comparison the harness can time is made through
+  it, and the script it replaces is removed: `bsbm.py` and `bulk.py` on
+  2026-12-08. `update.py` and `store.py` stay until the harness times their
+  workloads, that is, until the by-value question is ruled.
   `differential.py` stays, because it times nothing: it records Oxigraph's
-  answers for `docs/spec/sparql-evaluation.md` §13.4.
+  answers for §13.4.
 
 **The ledger.** Three rulings are added to `docs/decisions/benchmarking.md`,
 each unaccepted until the maintainer accepts it: `OxigraphThroughRustHarness`,

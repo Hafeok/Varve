@@ -25,8 +25,8 @@ using StoreDatasetType = Varve.Store.Dataset;
 namespace Varve.Benchmarks;
 
 /// <summary>
-/// The milestone 5c workloads as text, so that every engine — and pyoxigraph,
-/// through <c>oxigraph/update.py</c> — reads the same bytes.
+/// The milestone 5c workloads as text, so that every engine — and Oxigraph,
+/// through the harness in <c>oxigraph/harness</c> — reads the same bytes.
 /// </summary>
 /// <remarks>
 /// The store is <see cref="StoreDataset"/>'s million quads. The update moves
@@ -108,10 +108,11 @@ internal static class UpdateWorkload
     }
 
     /// <summary>
-    /// Writes the files <c>oxigraph/update.py</c> reads: the two insert
-    /// requests, the store, the move and its reverse, the graphs to
-    /// canonicalise, and Varve's canonical form of each, which the script
-    /// compares with Oxigraph's.
+    /// Writes the files the Oxigraph harness reads for its <c>update</c> and
+    /// <c>store</c> workloads: the two insert requests, the store, the move and
+    /// its reverse, the graphs to canonicalise, Varve's canonical form of each,
+    /// and <c>expected.json</c>, Varve's answer to every workload, which the
+    /// harness compares with Oxigraph's before it reports a time.
     /// </summary>
     internal static void Export(string directory)
     {
