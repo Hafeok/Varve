@@ -100,6 +100,6 @@ The move to .NET 11 itself. It is the first use of this ADR: one issue, one sess
   ADR 0031's set replaced ADR 0002's: `TargetCurrentLts` and
   `SdkPinnedLatestFeature` by `TargetsLatestGenerallyAvailable`;
   `MoveToNextLtsOnly` by `MovesWithinTheWindow`; and `NoMultiTargeting` by
-  `LibraryPackagesTargetTheLatestOnly`. No code cites any of the four. If the
-  maintainer prefers that they move under their own keys, the moved keys keep
-  their names and take the new statements instead.
+  `LibraryPackagesTargetTheLatestOnly`. No code cites any of the four. The
+  maintainer ruled this on #427 on 2026-12-08 (question G): ADR 0031's
+  precedent, not a move under the old keys.
