@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using CsCheck;
@@ -84,8 +85,21 @@ public class ProjectionPropertyTests
     /// (ADR 0197, amended 2026-11-26).
     /// </summary>
     [Fact]
-    public void a_cross_graph_binding_reads_each_graphs_lists_within_that_graph() =>
-        ListHistory.Sample(commits => Check(InferenceProfile.Owl2Rl, 32L << 20, commits, crossGraph: true).GetAwaiter().GetResult(), iter: Histories, threads: 1);
+    public void a_cross_graph_binding_reads_each_graphs_lists_within_that_graph()
+    {
+        // The slowest sample is reported, not held (run with -diagnostics to see it).
+        double slowest = 0;
+        ListHistory.Sample(
+            commits =>
+            {
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                Check(InferenceProfile.Owl2Rl, 32L << 20, commits, crossGraph: true).GetAwaiter().GetResult();
+                slowest = Math.Max(slowest, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            },
+            iter: Histories,
+            threads: 1);
+        TestContext.Current.SendDiagnosticMessage($"{Histories} histories of up to {Commits} commits; the slowest sample took {slowest:F0} ms");
+    }
 
     /// <summary>
     /// A conclusion two graphs' readings of one list both give, placed by the
@@ -183,10 +197,11 @@ public class ProjectionPropertyTests
     /// Each graph of a merge reads its lists with the TBox graphs' list
     /// statements, as a data graph's own closure over the TBox's does: a
     /// second <c>rdf:rest</c> the TBox asserts leaves the list unread in every
-    /// graph. The long property found it (seed <c>8bY7K0jNzKN1</c>, shrunk to
-    /// seven commits): a graph read the cell from its own statements alone,
-    /// every one of which the TBox held already, so no new fact fired the
-    /// rule and the merge's conclusions depended on what other graphs did.
+    /// graph. The long property found it twice (seed <c>dEKWdrAmD3I1</c>,
+    /// shrunk to these seven commits, and seed <c>8bY7K0jNzKN1</c>): a graph
+    /// read the cell from its own statements alone, every one of which the
+    /// TBox held already, so no new fact fired the rule and the merge's
+    /// conclusions depended on what other graphs did.
     /// </summary>
     [Fact]
     public async Task each_graph_of_a_merge_reads_its_lists_with_the_tbox_statements()
@@ -202,6 +217,30 @@ public class ProjectionPropertyTests
             [(Ex("I"), intersectionOf, Ex("l3"), TBox, true)],
             [(Ex("l3"), first, Ex("C1"), TBox, true), (Ex("l3"), rest, Ex("l1"), TBox, true)],
             [(Ex("l3"), rest, Nil, g2, true)],
+        ]);
+    }
+
+    /// <summary>
+    /// The default graph asserts only statements of a cell the TBox also
+    /// asserts, beside a second <c>rdf:rest</c> the TBox asserts: read with
+    /// the TBox's statements, as it must be, the list is unread there, and
+    /// the intersection's conclusions are drawn by no graph. Seed
+    /// <c>dIOMJ_4ZQI81</c> of the long property, shrunk to six commits, found
+    /// the same defect as <see cref="each_graph_of_a_merge_reads_its_lists_with_the_tbox_statements"/>
+    /// with the axiom in a data graph.
+    /// </summary>
+    [Fact]
+    public async Task a_list_only_the_tbox_breaks_is_unread_in_a_graph_that_asserts_its_cells()
+    {
+        RdfTerm first = IriOf(RdfNs + "first"), rest = IriOf(RdfNs + "rest"), intersectionOf = IriOf(OwlNs + "intersectionOf");
+        await CheckToggles(
+        [
+            [(Ex("l1"), rest, Nil, TBox, true)],
+            [(Ex("l1"), rest, Nil, null, true)],
+            [(Ex("l1"), first, Ex("C2"), TBox, true)],
+            [(Ex("l1"), rest, Ex("l1"), TBox, true)],
+            [(Ex("U"), intersectionOf, Ex("l1"), Ex("g1"), true)],
+            [(Ex("l1"), first, Ex("C2"), null, true)],
         ]);
     }
 
@@ -228,21 +267,27 @@ public class ProjectionPropertyTests
         }
     }
 
-    private static async Task Check(InferenceProfile profile, long historyBytes, (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits, bool crossGraph = false)
+    /// <summary>
+    /// The commits a history makes, each a set of toggles that changes the
+    /// dataset: a quad not asserted is asserted, one asserted is retracted,
+    /// and now and then a quad asserted before, drawn by <paramref name="random"/>,
+    /// is retracted in its place. Drawn from the quads in the order they were
+    /// asserted, never from a set: RdfTerm's hash is seeded per process, so a
+    /// set's order, and with it a seed's history, would differ from run to
+    /// run, and a failing seed would not fail again.
+    /// </summary>
+    internal static List<(RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[]> TogglesOf((RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits, Random random)
     {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Dataset dataset = await CreateAsync(ct);
-        InferenceBinding binding = Binding(profile, crossGraph: crossGraph);
-        InferenceProjection projection = new(dataset, binding, new InferenceOptions { HistoryBytes = new ByteCount(historyBytes) });
+        List<(RdfTerm, RdfTerm, RdfTerm, RdfTerm?)> order = [];
         HashSet<(RdfTerm, RdfTerm, RdfTerm, RdfTerm?)> asserted = [];
-        Random random = new(commits.Length);
+        List<(RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[]> history = [];
         foreach ((RdfTerm S, RdfTerm P, RdfTerm O, int G)[] commit in commits)
         {
-            List<(RdfTerm, RdfTerm, RdfTerm, RdfTerm?, bool)> toggles = [];
+            List<(RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)> toggles = [];
             foreach ((RdfTerm s, RdfTerm p, RdfTerm o, int g) in commit)
             {
                 (RdfTerm, RdfTerm, RdfTerm, RdfTerm?) quad = (s, p, o, Graphs[g]);
-                if (toggles.Any(t => (t.Item1, t.Item2, t.Item3, t.Item4).Equals(quad)))
+                if (toggles.Any(t => (t.S, t.P, t.O, t.G).Equals(quad)))
                 {
                     continue;
                 }
@@ -250,8 +295,8 @@ public class ProjectionPropertyTests
                 bool retract = asserted.Contains(quad) || (asserted.Count > 0 && random.Next(3) == 0);
                 if (retract && !asserted.Contains(quad))
                 {
-                    quad = asserted.ElementAt(random.Next(asserted.Count));
-                    if (toggles.Any(t => (t.Item1, t.Item2, t.Item3, t.Item4).Equals(quad)))
+                    quad = order[random.Next(order.Count)];
+                    if (toggles.Any(t => (t.S, t.P, t.O, t.G).Equals(quad)))
                     {
                         continue;
                     }
@@ -260,13 +305,73 @@ public class ProjectionPropertyTests
                 toggles.Add((quad.Item1, quad.Item2, quad.Item3, quad.Item4, !retract));
             }
 
-            if (await CommitAsync(dataset, toggles, ct))
+            if (toggles.Count == 0)
             {
-                foreach ((RdfTerm s, RdfTerm p, RdfTerm o, RdfTerm? g, bool assert) in toggles)
+                continue;
+            }
+
+            foreach ((RdfTerm s, RdfTerm p, RdfTerm o, RdfTerm? g, bool assert) in toggles)
+            {
+                if (assert && asserted.Add((s, p, o, g)))
                 {
-                    _ = assert ? asserted.Add((s, p, o, g)) : asserted.Remove((s, p, o, g));
+                    order.Add((s, p, o, g));
+                }
+                else if (!assert && asserted.Remove((s, p, o, g)))
+                {
+                    order.Remove((s, p, o, g));
                 }
             }
+
+            history.Add([.. toggles]);
+        }
+
+        return history;
+    }
+
+    // A history as text, a commit a line, for a failure to be read and replayed.
+    private static string HistoryText(List<(RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[]> history)
+    {
+        StringBuilder text = new();
+        for (int i = 0; i < history.Count; i++)
+        {
+            text.Append("commit ").Append(i + 1).Append(": ")
+                .AppendJoin(" | ", history[i].Select(t => (t.Assert ? "+" : "-") + Name(t.S) + " " + Name(t.P) + " " + Name(t.O) + " @" + (t.G is null ? "DEFAULT" : Name(t.G))))
+                .Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// A seed's history is the same in every process: the toggles of a fixed
+    /// history, its random retractions among them, have the same digest in
+    /// every run. Drawn from a set of quads, whose order follows RdfTerm's
+    /// hash, seeded per process, it would differ in most runs.
+    /// </summary>
+    [Fact]
+    public void a_seeds_history_is_the_same_in_every_process()
+    {
+        Random terms = new(7);
+        (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits = [.. Enumerable.Range(0, 40).Select(_ => Enumerable.Range(0, 3).Select(_ =>
+            (Individuals[terms.Next(Individuals.Length)], Properties[terms.Next(Properties.Length)], Individuals[terms.Next(Individuals.Length)], terms.Next(Graphs.Length))).ToArray())];
+        string text = HistoryText(TogglesOf(commits, new Random(commits.Length)));
+        Assert.Contains("-", text, StringComparison.Ordinal);
+        Assert.Equal(HistoryDigest, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+    }
+
+    private const string HistoryDigest = "09b97dfe229d91caab3d0f5f5ebee92ad6675e898bb063e04fb519908b147b9c";
+
+    private static async Task Check(InferenceProfile profile, long historyBytes, (RdfTerm S, RdfTerm P, RdfTerm O, int G)[][] commits, bool crossGraph = false)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Dataset dataset = await CreateAsync(ct);
+        InferenceBinding binding = Binding(profile, crossGraph: crossGraph);
+        InferenceProjection projection = new(dataset, binding, new InferenceOptions { HistoryBytes = new ByteCount(historyBytes) });
+        Random random = new(commits.Length);
+        List<(RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[]> history = TogglesOf(commits, random);
+        foreach ((RdfTerm S, RdfTerm P, RdfTerm O, RdfTerm? G, bool Assert)[] toggles in history)
+        {
+            Assert.True(await CommitAsync(dataset, toggles, ct), "a commit of toggles that change the dataset did not commit");
 
             // Half the time the projection keeps up commit by commit; otherwise it catches up at the end.
             if (random.Next(2) == 0)
@@ -297,7 +402,7 @@ public class ProjectionPropertyTests
             HashSet<string> actual = Text(rows!, view);
             if (!expected.SetEquals(actual))
             {
-                Assert.Fail($"at position {p} of {dataset.Head.Value} ({outcome}):\nmissing:\n  {string.Join("\n  ", expected.Except(actual).Order(StringComparer.Ordinal))}\nextra:\n  {string.Join("\n  ", actual.Except(expected).Order(StringComparer.Ordinal))}");
+                Assert.Fail($"{HistoryText(history)}at position {p} of {dataset.Head.Value} ({outcome}):\nmissing:\n  {string.Join("\n  ", expected.Except(actual).Order(StringComparer.Ordinal))}\nextra:\n  {string.Join("\n  ", actual.Except(expected).Order(StringComparer.Ordinal))}");
             }
         }
 
