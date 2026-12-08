@@ -8,8 +8,9 @@
 # and handover.yaml, through the patches in .github/kind/, which change only
 # what kind cannot give (each patch says what and why): the store is Azurite,
 # not Azure Blob Storage by workload identity; the fleet is anonymous, not
-# signed in through Entra; the controller has no operator sign-in. Then
-# .github/kind/check.sh checks a forwarded write, a read on a standby, a
+# signed in through Entra; the controller has no operator sign-in. The image
+# is the shipped one, Web UI included. Then .github/kind/check.sh checks the
+# console through the service, a forwarded write, a read on a standby, a
 # takeover by the controller from a hung writer, and a deleted writer.
 #
 # Not checked here: workload identity, to the store or for the controller's
@@ -68,8 +69,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up .NET
-        # Exactly global.json's SDK, and the lockfiles written with it (ADR 0224).
+        # Exactly global.json's SDK, and the lockfiles written with it (ADR 0224),
+        # and the WebAssembly workloads the Web UI's publish needs (#276).
         uses: ./.github/actions/setup-dotnet
+        with:
+          workloads: wasm-tools wasm-experimental
 
       - name: Cache NuGet packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -90,11 +94,21 @@ jobs:
           --no-restore
           --output ${{ github.workspace }}/artifacts/server-aot
 
-      - name: Build the image
-        # The shipped Dockerfile, without the Web UI's bundle (the fleet patch
-        # turns the Web UI off), tagged for kind and never pushed.
+      - name: Publish the Web UI
+        # The image as it ships carries the Web UI (ADR 0245): published as
+        # ci.yml's wasm job and publish.yml's webui job publish it, and put
+        # in the build context beside the binary, where the Dockerfile
+        # copies it to /app/webui. ci.yml's container job builds the same
+        # image, but in another workflow's run, which this one cannot wait on.
         run: |
-          mkdir -p "${{ github.workspace }}/artifacts/server-aot/webui"
+          dotnet publish src/Varve.WebUi --configuration Release --output "$RUNNER_TEMP/webui"
+          cp -R "$RUNNER_TEMP/webui/wwwroot" "${{ github.workspace }}/artifacts/server-aot/webui"
+          test -f "${{ github.workspace }}/artifacts/server-aot/webui/index.html"
+
+      - name: Build the image
+        # The shipped Dockerfile, with the Web UI, tagged for kind and never
+        # pushed.
+        run: |
           docker build \
             --file src/Varve.Server/container/Dockerfile \
             --tag ghcr.io/hafeok/varve:kind \
