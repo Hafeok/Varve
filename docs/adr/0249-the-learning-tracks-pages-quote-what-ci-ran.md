@@ -168,3 +168,43 @@ which is what this track needs.
   `tests/Varve.Learn.Tests`.
 - **Analyzer rule.** None. The rules are `eng/learn.cs`'s, as gates.
 - **Open questions owned.** None.
+
+## Amendment, 2026-11-25 — a sample's state leaves out the pinned vocabulary
+
+Filed by the learning track, part (b) (#411, under #94), and accepted by
+the maintainer on 2026-12-08 (ADR 0066).
+
+Point 3 says a sample writes "its dataset's head" as canonical N-Quads. From
+chapter 3, a sample that binds REC's shapes holds REC 4 in the graph
+`https://example.org/learn/rec` (ADR 0141, as amended on 2026-11-25). With
+it, chapter 3's `expected/state.nq` is about 10 MB, of which 8 MB are REC's
+55,126 statements, the same in every such sample, and canonicalising them
+is most of the sample's run.
+
+So a sample names the graph that holds the pinned vocabulary, and its state
+leaves that graph out. Everything else in the head is written as before,
+and the state is validated against REC 4 as before (point 8).
+
+**What holds the omitted graph true.** A test, not the load alone:
+- The sample prints a section `vocabulary`: how many statements the graph
+  holds, and the SHA-256 of their canonical N-Quads (RDFC-1.0) as triples,
+  read from its dataset's head after its last commit
+  (`samples/learn/Shared/Rec/Gated.cs`, `ShowVocabulary`). The learn gate
+  holds the section to `expected/vocabulary.txt`, as any other (point 3).
+- `tests/Varve.Learn.Tests/RecVocabularyTests.cs`,
+  `The_rec_graph_is_the_pinned_files`, computes the same two lines from the
+  pinned files: the tag `samples/learn/rec.pin` names, `rec.ttl`,
+  `Brick+patches.ttl` and `recimports.ttl` under `testdata/rec/<tag>/`, and
+  `testdata/rec/gate/composition.ttl`, read as one RDF merge with each
+  file's blank nodes its own, as the samples read them. It fails when they
+  differ from any sample's `expected/vocabulary.txt`, and when a sample that
+  sets `VarveLearnRec` has none.
+- `The_pinned_rec_tag_is_the_vendored_one` holds those files to the release,
+  by `SHA256SUMS`.
+
+So `expected/state.nq` and the pinned files are together the whole dataset:
+the state gives every graph but `:rec`, and the graph `:rec` is, hash for
+hash, the pinned files. Today 55,126 statements, SHA-256
+`f6da618b0dbbd54e1af3396a65e85a822d6324a49538e6a82594af38624f8913`.
+
+**The ledger.** The ruling is `StateLeavesOutThePinnedVocabulary`.
