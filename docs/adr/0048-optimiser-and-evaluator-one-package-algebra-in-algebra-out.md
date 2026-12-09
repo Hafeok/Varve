@@ -155,8 +155,8 @@ to ordinary code under Native AOT.
 
 ## Amendment, 2026-12-09 — how a closure is estimated for join order
 
-Filed by the fix for #450, unaccepted (ADR 0066), at the maintainer's request
-on the pull request's report.
+Filed by the fix for #450 at the maintainer's request on the pull request's
+report, and accepted by the maintainer on 2026-12-09 (ADR 0066, ADR 0239).
 
 The decision above says the optimiser asks the source while it runs, and ADR
 0049 gives the source estimates of triple patterns only. `sparql-evaluation.md`

@@ -12,7 +12,7 @@
 | **Model** | *Left for the maintainer.* This tool's configuration keeps model identifiers out of every file it pushes, so the maintainer fills it in from the session's metadata (ADR 0033, ADR 0241 point 3). |
 | **Session identifier** | `session_01NbWSYQ6dqoiWmdo3Xrns3X` (thread), `session_01NbWSYTB8oCNwnmMogMuA4p` (code) |
 | **Branch** | `claude/project-thread-dwkwdh`, from `main` at 2b54362 |
-| **ADRs** | [0048](../adr/0048-optimiser-and-evaluator-one-package-algebra-in-algebra-out.md) amended 2026-12-09, unaccepted |
+| **ADRs** | [0048](../adr/0048-optimiser-and-evaluator-one-package-algebra-in-algebra-out.md) amended 2026-12-09, accepted 2026-12-09 |
 
 ## The prompt
 
