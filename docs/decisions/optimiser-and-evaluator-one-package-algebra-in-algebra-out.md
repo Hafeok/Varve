@@ -23,6 +23,8 @@ decisions:
     statement: "The optimiser rewrites through an abstract rewriter with one virtual method per node type and pattern matching, never reflection"
     accepted-by: mailto:emil@okkels-klein.dk
     accepted-at: 2026-09-24T00:00:00Z
+  - key: ClosureEstimatedByItsFirstStep
+    statement: "Amended 2026-12-09: for join order, a closure with a term at one end is estimated by its first step from that end, plus one for the zero-length step of * and ?; a path pattern with terms at both ends is one row; a closure free at both ends, or a negated property set, is unknown"
 ---
 
 The rulings of [ADR 0048](../adr/0048-optimiser-and-evaluator-one-package-algebra-in-algebra-out.md) still in force, one line each. The ADR is the

@@ -152,3 +152,38 @@ to ordinary code under Native AOT.
   the rejected split would have needed.
 - **Open questions owned.** None. Open question 1 of ADR 0003 remains with
   that ADR.
+
+## Amendment, 2026-12-09 — how a closure is estimated for join order
+
+Filed by the fix for #450, unaccepted (ADR 0066), at the maintainer's request
+on the pull request's report.
+
+The decision above says the optimiser asks the source while it runs, and ADR
+0049 gives the source estimates of triple patterns only. `sparql-evaluation.md`
+§8.3 orders a join's operands by those estimates. It estimated every closure
+as unknown, which sorts after every known estimate. So in
+`{ :site :hasPart+ ?x . ?x a :Room }` the type pattern went first and the
+closure ran once per room with both ends bound: 33 s on #450's tree, where
+the closure alone takes 0.4 s.
+
+This amendment states the rule §8.3 now follows. It adds detail to the
+optimiser and changes no decision above (ADR 0068 point 2):
+
+- A closure (`+`, `*`, `?`) with a term written at one end is estimated by
+  its **first step** from that end, a triple pattern the source can
+  estimate, plus one for the zero-length step of `*` and `?`. The first step
+  of an inverse runs the other way, of a sequence it is the link at that
+  end, and of an alternative it is the sum of its sides.
+- A path pattern with terms at both ends is one row.
+- A closure free at both ends, and a negated property set, stay unknown.
+
+**The first step is a floor, not a count.** It orders correctly when the
+closure from a term reaches few nodes and the competing pattern is bounded
+by the dataset, which is #450's shape and the common one. It misorders a
+closure whose first step is small but whose reach is large, placed before a
+moderately small pattern. That case is #461. A better
+estimate needs the source to estimate reach, which ADR 0049 does not offer.
+
+The answers do not change: join is associative and commutative over
+multisets, and the optimiser property (§8.6) holds the optimised and
+unoptimised answers equal.

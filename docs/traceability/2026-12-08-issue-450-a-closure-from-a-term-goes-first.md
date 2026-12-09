@@ -6,13 +6,13 @@
 
 | | |
 |---|---|
-| **Issues** | [#450](https://github.com/Hafeok/Varve/issues/450), completed. Its sibling [#451](https://github.com/Hafeok/Varve/issues/451) is a separate pull request from the same session |
+| **Issues** | [#450](https://github.com/Hafeok/Varve/issues/450), completed. Filed from it: [#461](https://github.com/Hafeok/Varve/issues/461). Its sibling [#451](https://github.com/Hafeok/Varve/issues/451) is a separate pull request from the same session |
 | **Date** | 2026-12-08 |
 | **Tool** | Claude Code, a cloud session started from a project thread. Not the maintainer's delegate (ADR 0239 point 1) |
 | **Model** | *Left for the maintainer.* This tool's configuration keeps model identifiers out of every file it pushes, so the maintainer fills it in from the session's metadata (ADR 0033, ADR 0241 point 3). |
 | **Session identifier** | `session_01NbWSYQ6dqoiWmdo3Xrns3X` (thread), `session_01NbWSYTB8oCNwnmMogMuA4p` (code) |
 | **Branch** | `claude/project-thread-dwkwdh`, from `main` at 2b54362 |
-| **ADRs** | none; `sparql-evaluation.md` §8.3 changes under ADR 0048 |
+| **ADRs** | [0048](../adr/0048-optimiser-and-evaluator-one-package-algebra-in-algebra-out.md) amended 2026-12-09, unaccepted |
 
 ## The prompt
 
@@ -66,7 +66,7 @@ ends still goes after; the answer equals the unoptimised one. The optimiser
 property (§8.6) and the W3C evaluation suites (`Varve.Conformance.Tests`,
 2,357 cases) pass.
 
-**For the maintainer.** §8.3's status line says the specification changes
-only with the ADR that motivates the change. This change sits inside ADR
-0048's optimiser and changes no decision of it, so no ADR is filed; if you
-want it recorded as a dated amendment of 0048, that is yours to write.
+**Decided after the report.** On 2026-12-09 the maintainer asked for the
+§8.3 rule as a dated amendment of ADR 0048, filed unaccepted with the key
+`ClosureEstimatedByItsFirstStep`, and for the misordering the floor allows
+to be filed: #461, with a synthetic reproduction.

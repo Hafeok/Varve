@@ -572,7 +572,9 @@ first step reaches. It is the right order nonetheless, because the closure
 from a term is bounded by what that term reaches, while the pattern it
 competes with (`?x a :Room`) is bounded by the dataset. Estimated as unknown,
 the closure went last, and ran once per row of the other pattern with both
-ends bound — 150,000 traversals where one was needed. A chain with any other operand — a `LeftJoin`,
+ends bound — 150,000 traversals where one was needed. The floor misorders a closure whose
+first step is small and whose reach is large (#461). The rule is ADR 0048's,
+as amended on 2026-12-09. A chain with any other operand — a `LeftJoin`,
 `Minus`, `Extend`, sub-`SELECT`, `Group` or `Service` — is left as written.
 
 ### 8.4 Constant folding
