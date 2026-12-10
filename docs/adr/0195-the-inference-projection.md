@@ -880,8 +880,8 @@ and 0199 (explain's proof, unchanged). No conflict.
 
 ## Amendment, 2026-12-08 — the gate keeps no clock
 
-Filed unaccepted (ADR 0066) by #416, on the maintainer's ruling of
-2026-12-08. It replaces the paragraph **Bounds held** of the amendment of
+Filed by #416, on the maintainer's ruling of 2026-12-08, and accepted by
+the maintainer on 2026-12-10 (ADR 0066, ADR 0239). It replaces the paragraph **Bounds held** of the amendment of
 2026-11-25. It changes no ruling and no ledger key.
 
 **What happened.** On #416's head 755e8d8f, the hosted `pipeline
