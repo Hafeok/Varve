@@ -1,2 +1,3 @@
-# v0.1.0-preview.1 was cut by hand under ADR 0085; a descriptor cannot cut it again.
-v0.1.0-preview.1 is tagged already; versions are never reused
+# v0.1.0-preview.1 was cut by hand under ADR 0085, and main holds its descriptor; a descriptor cannot cut it again (#358: held, not tagged, decides).
+v0.1.0-preview.1 is held by
+versions are never reused

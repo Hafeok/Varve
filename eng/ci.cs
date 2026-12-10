@@ -183,6 +183,11 @@ List<(string Name, string Description, Func<int> Run)> jobs =
     ("release-fixtures", "the release validator fails each of its fixtures, for its own reason",
         () => Run("dotnet", ["run", "eng/release.cs", "--", "--fixtures", "tests/fixtures/releases"])),
 
+    // #358: a descriptor main holds is closed, tagged or not; the verdict is
+    // the same with every tag, some and none (tests/fixtures/release-closed/README.md).
+    ("release-closed-fixtures", "a landed descriptor is closed whether or not its tag exists: a branch's ADRs go to the next release, an edit is refused, and tags change no verdict",
+        () => Run("dotnet", ["run", "eng/release.cs", "--", "--closed-fixtures"])),
+
     // ADR 0225, amended 2026-11-06: a descriptor's sbom line is the generated
     // SBOM's, the Web UI bundle's asset line among them.
     ("sbom-fixtures", "the descriptor's sbom lines are held to the generated SBOMs: a matching digest passes, a differing or missing one is refused",
