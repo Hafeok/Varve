@@ -77,7 +77,16 @@
          Tokens, JsonWebTokens, Logging, Abstractions) comes with it, MIT and
          managed; the register cites the decision for the direct package and
          the gate counts the closure in Varve.Server's assets. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" Adr="0099" Scope="src/Varve.Server/" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" Adr="0099" Scope="src/Varve.Server/" />
+    <!-- A transitive dependency of JwtBearer's closure, pinned rather than
+         inherited: Microsoft.IdentityModel.Tokens (8.19.2, and every release
+         through 8.25.0) asks for Microsoft.Bcl.Cryptography 10.0.2, and NuGet
+         audit flags it (GHSA-jhxf-6qff-p2jg, high, in the audit data from
+         2026-12-10; patched in 10.0.16). Warnings are errors here. Central
+         transitive pinning raises it to the runtime's version, as the closure's
+         other 10.0.x packages are. The pin leaves when IdentityModel's own
+         dependency moves past the advisory (#462). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" Adr="0099" />
 
     <!-- The CLI's command line (ADR 0105): stable, MIT, Microsoft, no native
          asset, trimming- and AOT-annotated; in Varve.Server alone, on the
@@ -88,7 +97,7 @@
     <!-- The CLI's credential file on Windows (ADR 0105): DPAPI through the
          managed wrapper, CurrentUser scope. Elsewhere the file's mode is the
          protection, and the package is linked but never called. -->
-    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" Adr="0105" Scope="src/Varve.Server/" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" Adr="0105" Scope="src/Varve.Server/" />
 
     <!-- The OpenTelemetry exporter (ADR 0112): the SDK, its hosting
          integration and the OTLP exporter, Apache-2.0, managed, trimming- and
@@ -107,8 +116,8 @@
          dataset's setup at start: the two abstractions packages every .NET
          host already loads, MIT, managed, trimming- and AOT-annotated, no
          native asset. At the runtime's version, as JwtBearer is. -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" Adr="0131" Scope="src/Varve.Protocol.Client/" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" Adr="0131" Scope="src/Varve.Protocol.Client/" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" Adr="0131" Scope="src/Varve.Protocol.Client/" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" Adr="0131" Scope="src/Varve.Protocol.Client/" />
   </ItemGroup>
 
   <ItemGroup Label="The Web UI (ADR 0200)">
@@ -116,17 +125,18 @@
          Microsoft.Extensions and JSInterop closure, MIT, managed, trimming-
          annotated, no native asset. Scoped to the Web UI and its tests: no
          other project may reference it, so no src/ package gains a Blazor
-         reference (ADR 0200). At the runtime's version, as JwtBearer is:
-         10.0.13 and 10.0.14 exist, and the pinned 10.0.12 of the
-         Microsoft.Extensions abstractions would refuse their closure as a
-         downgrade under transitive pinning. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" Adr="0200" Scope="src/Varve.WebUi/, src/Varve.WebUi.Components/, src/Varve.WebUi.Explorer/, tests/Varve.WebUi.Tests/" />
+         reference (ADR 0200). At the runtime's version, as JwtBearer is: a
+         pin below the Microsoft.Extensions abstractions' would refuse their
+         closure as a downgrade under transitive pinning, and its closure's
+         Microsoft.Extensions.Validation is audited with it (GHSA-rqwp-67g9-2w53,
+         patched in 10.0.16, #462). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" Adr="0200" Scope="src/Varve.WebUi/, src/Varve.WebUi.Components/, src/Varve.WebUi.Explorer/, tests/Varve.WebUi.Tests/" />
 
     <!-- The Web UI's component tests (ADR 0204): renders a Razor component with
          parameters and compares its markup semantically. MIT, managed. Not
-         the latest: 2.12 and later want the Blazor packages at 10.0.13, above
-         the runtime version pinned here; 2.11.3 is the newest whose floor
-         (10.0.10) the pin meets. Moves with the 10.0.x pins. -->
+         the latest: 2.12 and later wanted the Blazor packages at 10.0.13,
+         above the pin of the time; 2.11.3's floor (10.0.10) the pin meets.
+         The pin is now 10.0.16, and moving bunit with it is #463. -->
     <PackageVersion Include="bunit" Version="2.11.3" Adr="0204" Scope="tests/Varve.WebUi.Tests/" />
     <!-- Also the docs site's Mermaid renderer, on the runner's Chrome (ADR 0247). -->
     <PackageVersion Include="Microsoft.Playwright" Version="1.64.1" Adr="0204" Scope="tests/Varve.WebUi.Browser.Tests/, eng/site/, tests/Varve.Site.Tests/" />
@@ -230,7 +240,7 @@
          ranges. The harness reaches it through NuGet.Packaging, which it uses
          to fetch reference assemblies; the pin leaves when the harness's own
          dependency moves past the advisories. -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" Adr="0004" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" Adr="0004" />
     <!-- Follows the analyzer's floor: the harness compiles against the same
          Roslyn the analyzer does, so a test cannot pass against an API the
          shipped analyzer would not have. -->
