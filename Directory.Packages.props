@@ -166,7 +166,7 @@
          its MSAL and Microsoft.IdentityModel closure comes with it, into the
          sample alone. Varve's server is a consumer of tokens and never an
          acquirer (ADR 0037). -->
-    <PackageVersion Include="Microsoft.Identity.Web" Version="4.16.0" Adr="0133" Scope="samples/" />
+    <PackageVersion Include="Microsoft.Identity.Web" Version="4.16.1" Adr="0133" Scope="samples/" />
   </ItemGroup>
 
   <ItemGroup Label="Events: the Event Hubs sample and the schema validator of the tests (ADR 0146)">
