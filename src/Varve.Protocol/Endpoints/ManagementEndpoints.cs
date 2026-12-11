@@ -687,12 +687,7 @@ internal static class ManagementEndpoints
             return;
         }
 
-        if (result.Outcome == CommitOutcome.Committed && options.Management is { } management)
-        {
-            // The writer applies its own write before it answers: the next
-            // request here is decided by it, and its datasets converge to it.
-            await management.AdvanceAsync(context.RequestAborted).ConfigureAwait(false);
-        }
+        await ManagementAnswers.AppliedAsync(options, result.Outcome, context.RequestAborted).ConfigureAwait(false);
 
         if (result.Outcome == CommitOutcome.Committed)
         {
