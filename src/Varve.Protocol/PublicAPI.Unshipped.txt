@@ -143,6 +143,7 @@ Varve.Protocol.Model.DatasetState
 Varve.Protocol.Model.DatasetState.Closed = 1 -> Varve.Protocol.Model.DatasetState
 Varve.Protocol.Model.DatasetState.Failed = 2 -> Varve.Protocol.Model.DatasetState
 Varve.Protocol.Model.DatasetState.Open = 0 -> Varve.Protocol.Model.DatasetState
+Varve.Protocol.Model.DatasetState.Opening = 3 -> Varve.Protocol.Model.DatasetState
 Varve.Protocol.Model.DatasetStorage
 Varve.Protocol.Model.DatasetStorage.File = 0 -> Varve.Protocol.Model.DatasetStorage
 Varve.Protocol.Model.DatasetStorage.Memory = 1 -> Varve.Protocol.Model.DatasetStorage

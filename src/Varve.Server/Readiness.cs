@@ -166,6 +166,12 @@ internal static class Readiness
                     line = new DatasetReadiness(dataset.Name, "closed", null, null);
                     break;
 
+                // Declared, and not open here yet: not ready, with why (ADR 0113 point 2; ADR 0163, amended 2026-12-08).
+                case DatasetState.Opening:
+                    line = new DatasetReadiness(dataset.Name, "opening", dataset.Reason ?? "being opened here", null);
+                    ready = false;
+                    break;
+
                 // Declared a copy, and its first shipping round has not written it yet (ADR 0185 decision 10).
                 // Nothing here failed and nothing here can hurry it, so the instance stays ready.
                 case DatasetState.Failed when dataset.AwaitsShipping:

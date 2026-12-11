@@ -34,6 +34,7 @@ namespace Varve.Server;
 /// is kept as <see cref="DatasetState.Failed"/> with its reason, and tried
 /// again on every round.
 /// </summary>
+[Contract(typeof(TheManagementPlane.ADatasetBeingOpenedIsListedOpening), Role = "the datasets this instance holds, each listed open, opening, closed or failed")]
 internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministration, IAsyncDisposable
 {
     private readonly Lock _gate = new();
@@ -154,6 +155,13 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
             }
         }
     }
+
+    /// <summary>
+    /// A test's seam, null in production: awaited before each attempt to open
+    /// a dataset, with its name. A test holds an attempt here and reads what
+    /// the instance reports while it is made (#404).
+    /// </summary>
+    internal Func<string, CancellationToken, ValueTask>? Opening { get; set; }
 
     public IReadOnlyList<DatasetEntry> List()
     {
@@ -620,9 +628,21 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
     // directory, so it is released before it is taken again.
     private async Task SwitchAsync(string name, Entry entry, DatasetRole role, bool wait, ReleaseReason? abdicate, CancellationToken cancellationToken)
     {
+        // A dataset not yet open here, and not failed, is listed opening while
+        // it is opened, also where the open runs on a staged entry (#404).
+        entry.BeginOpening(role);
+
         if (entry.Storage == DatasetStorage.File)
         {
-            await entry.ReleaseAsync().ConfigureAwait(false);
+            // An entry that holds nothing, as a failed open leaves it, is tried
+            // again as it is. Released first, it would read Closed with no
+            // reason for as long as the open is tried, and be listed closed and
+            // counted ready while it is failing (#404).
+            if (!entry.HoldsNothing)
+            {
+                await entry.ReleaseAsync().ConfigureAwait(false);
+            }
+
             await OpenEntryAsync(name, entry, role, wait, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -732,6 +752,11 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
     // with the reason and nothing is held.
     private async Task OpenEntryAsync(string name, Entry entry, DatasetRole role, bool wait, CancellationToken cancellationToken)
     {
+        if (Opening is { } opening)
+        {
+            await opening(name, cancellationToken).ConfigureAwait(false);
+        }
+
         entry.Placed(role);
         entry.FailedEpoch = null;
 
@@ -739,6 +764,8 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
         {
             return;
         }
+
+        entry.BeginOpening(role);
 
         // The bounds are a durable backend's; the memory backend has no flush
         // for a batch to share, and writes each request alone (ADR 0124).
@@ -1022,6 +1049,27 @@ internal sealed partial class OpenDatasets : IDatasetResolver, IDatasetAdministr
         internal DatasetFailure Failure { get; private set; }
 
         internal Dataset? Dataset { get; private set; }
+
+        /// <summary>Whether the entry holds neither a dataset nor its storage, as a failed open leaves it (#404).</summary>
+        internal bool HoldsNothing => Dataset is null && Files is null;
+
+        /// <summary>
+        /// Marks an entry that is closed and holds nothing as being opened in
+        /// <paramref name="role"/>, so that it is listed opening, and not ready,
+        /// until its attempt ends opened or failed (ADR 0113 point 2; ADR 0163,
+        /// amended 2026-12-08). A failed entry stays failed while it is tried
+        /// again, and a dataset placed elsewhere is not opened here at all.
+        /// </summary>
+        internal void BeginOpening(DatasetRole role)
+        {
+            if (role != DatasetRole.Elsewhere && State == DatasetState.Closed && HoldsNothing)
+            {
+                State = DatasetState.Opening;
+                Reason = Storage == DatasetStorage.File
+                    ? "being opened here; it may be waiting for a lease another process holds, up to Varve:Lease:WaitFor (ADR 0116)"
+                    : "being opened here";
+            }
+        }
 
         /// <summary>What the dataset's lineage said when it was last read (ADR 0185): a replica is followed and never claimed.</summary>
         internal ReplicaState Replica { get; set; }

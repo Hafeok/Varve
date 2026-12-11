@@ -51,6 +51,12 @@ that fails, the hold-off, and where it is reported";
 [#251](https://github.com/Hafeok/Varve/issues/251)). Adds
 `ClaimsHoldOffAfterAStoreFailure`.
 
+**Amended 2026-12-08, filed unaccepted:** a dataset being opened is listed
+`opening` and is not ready, and a dataset that failed stays `failed` while
+its open is tried again (points 13 and 14; see the end, "a dataset being
+opened is opening"; [#404](https://github.com/Hafeok/Varve/issues/404)).
+Adds `ADatasetBeingOpenedIsListedOpening`.
+
 ## Context
 
 Configuration and data share one API today:
@@ -545,3 +551,48 @@ Filed by Replication part 2 (#166) under [ADR 0185](0185-promotion-across-copies
   receives it, as a takeover is.
 
 **The ledger.** No ruling changes. The rulings are in ADR 0185's set.
+
+## Amendment, 2026-12-08 — a dataset being opened is `opening`
+
+Ruled by the maintainer on [#404](https://github.com/Hafeok/Varve/issues/404),
+2026-12-08: a new `opening` state, listed as such and counted by readiness as
+not ready with a reason, not `closed` with a reason. Filed unaccepted by a
+cloud session for #404 (ADR 0066).
+
+**What was wrong.** An instance listed a declared dataset `closed` while it
+opened it, and readiness counted `closed` as ready. That held for its first
+open, which may wait up to `Varve:Lease:WaitFor` for a lease another process
+holds (ADR 0116), and for each retry of a dataset that had failed, which
+released the entry before it tried again. So an instance whose only dataset
+could not open answered `200 ready`, against ADR 0113 point 2, which already
+names `opening` among the states that are not ready and keeps `closed` for a
+dataset that is closed.
+
+**The rulings.**
+1. **`opening` is a dataset state** (`DatasetState.Opening`), beside `open`,
+   `closed` and `failed`. A declared dataset that this instance is opening,
+   and that has neither opened nor failed here since it last held nothing,
+   is `opening`. Its reason says it is being opened, and for a file dataset
+   that it may be waiting for a lease another process holds.
+2. **Readiness lists it `opening`, with that reason, and is not ready.**
+   Point 13's rule and `ReadinessIsEveryDatasetOpenAndWithinLag` are applied
+   as they stand: a dataset being opened is not open.
+3. **`closed` is a dataset declared closed** (point 14), **or placed on
+   another instance** and so not served here (role `elsewhere`). Neither is
+   opened here, so neither is ever `opening`.
+4. **A dataset that failed stays `failed`,** with its reason, while its open
+   is tried again; it is not `opening` again until it has opened or been
+   closed.
+5. **A standby** (ADR 0180) is `opening` only while its own open runs, and
+   `open`, in the role `standby`, while it follows the writer.
+
+**What this does not change.** The declarations, the transitions an
+operator makes, and the state resource's `PUT` (`open` or `closed`) are as
+they were. `opening` is reported, never declared.
+
+**Code and tests.** `OpenDatasets` (`Entry.BeginOpening`, set before an
+attempt on the listed entry, and on a staged one), `Readiness` and
+`AdminEndpoints.StateName`. `ManagementTests` holds a first open on a signal
+and reads the list and readiness. `StandbyStateTests` holds a standby's first
+open the same way, and shows it `open` while it follows. Both hold the
+attempt at `OpenDatasets.Opening`, a test seam, null in production.

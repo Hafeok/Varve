@@ -33,6 +33,7 @@ public static class Tones
         ["rebuilding"] = Tone.Warn,
         ["behind"] = Tone.Warn,
         ["moving"] = Tone.Warn,
+        ["opening"] = Tone.Warn,
         ["failed"] = Tone.Critical,
         ["superseded"] = Tone.Critical,
         ["mismatch"] = Tone.Critical,
