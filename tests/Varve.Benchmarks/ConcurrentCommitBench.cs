@@ -39,8 +39,18 @@ internal static class ConcurrentCommitBench
                     StoreDatasetType dataset = await StoreDatasetType.CreateAsync(storage, new DatasetId(Guid.NewGuid()), new DatasetOptions { Clock = TimeProvider.System, GroupCommit = group });
                     long count = 0;
                     await RunForAsync(1);
+                    long warm = count;
                     count = 0;
                     await RunForAsync(seconds);
+
+                    // Every commit's quad is distinct, so the dataset holds
+                    // one quad a commit, warm-up included; the Oxigraph
+                    // harness checks its store the same way (#381).
+                    long held = UpdateBenchmarks.CountQuads(dataset);
+                    if (held != warm + count)
+                    {
+                        throw new InvalidOperationException($"{store}, {writers} writers: {held} quads after {warm + count} commits.");
+                    }
 
                     async Task RunForAsync(int length)
                     {

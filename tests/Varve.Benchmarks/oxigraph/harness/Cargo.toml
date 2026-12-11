@@ -1,0 +1,29 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# The Oxigraph harness (#381, ADR 0027 amended 2026-12-08): the oxigraph
+# crate called through its public API, on the files Varve's benchmarks
+# export. Built by no CI job and referenced by nothing shipped.
+
+[package]
+name = "varve-oxigraph-harness"
+version = "0.0.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+# Pinned exactly; Cargo.lock is checked in and every build is --locked.
+oxigraph = { version = "=0.5.13" }
+# Already in oxigraph's own dependency graph (SPARQL's SHA256()), so it adds
+# no crate: the answer check's digest.
+sha2 = "=0.11.3"
+
+# Oxigraph's workspace [profile.release] at v0.5.13, the profile its
+# published binaries are built with (its Cargo.toml; no RUSTFLAGS and no
+# target-cpu in its release workflow or Dockerfile).
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

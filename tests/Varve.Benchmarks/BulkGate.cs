@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Varve.Rdf;
@@ -93,6 +94,7 @@ internal static class BulkGate
             }
 
             Console.WriteLine("wrote " + quads.ToString("N0", CultureInfo.InvariantCulture) + " quads to " + write + ": " + (output.Length / 1e9).ToString("F2", CultureInfo.InvariantCulture) + " GB");
+            WriteExpected(write, quads);
             return;
         }
 
@@ -366,6 +368,45 @@ internal static class BulkGate
         }
 
         return at;
+    }
+
+    /// <summary>
+    /// The answer a bulk load of the file must hold, for the Oxigraph
+    /// harness (#381), beside the file as <c>&lt;file&gt;.expected.json</c>: the
+    /// count, and the SHA-256 of the quads as canonical N-Quads lines, sorted
+    /// (<see cref="Answers"/>). The generator writes canonical N-Quads and no
+    /// two lines alike, which the count of distinct lines checks.
+    /// </summary>
+    private static void WriteExpected(string file, long quads)
+    {
+        List<byte[]> lines = new((int)quads);
+        byte[] buffer = new byte[256];
+
+        for (long i = 0; i < quads; i++)
+        {
+            int length = Write(buffer, i, quads);
+            lines.Add(buffer.AsSpan(0, length - 1).ToArray());
+        }
+
+        lines.Sort(static (a, b) => a.AsSpan().SequenceCompareTo(b));
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long distinct = 0;
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0 && lines[i].AsSpan().SequenceEqual(lines[i - 1]))
+            {
+                continue;
+            }
+
+            distinct++;
+            hash.AppendData(lines[i]);
+            hash.AppendData("\n"u8);
+        }
+
+        Check(distinct == quads, "the file holds " + distinct + " distinct quads where " + quads + " were written");
+        Answers.Write(file + ".expected.json", "bulk", "Varve.Benchmarks --bulk-gate N --write-file", [("bulk load", new Answers.Answer("quads", distinct, Convert.ToHexStringLower(hash.GetHashAndReset())))]);
+        Console.WriteLine("expected: " + distinct.ToString("N0", CultureInfo.InvariantCulture) + " distinct quads, in " + file + ".expected.json");
     }
 
     /// <summary>Quad <paramref name="i"/> as one line of N-Quads.</summary>
