@@ -213,3 +213,52 @@ host is still never a library: nothing references it, and the two below it
 are its private assemblies, referenced only by it and, for the components,
 by the explorer. Blazor stays scoped to the three and their tests in the
 register. The ruling is `HostAboveItsPrivateAssemblies`.
+
+## Amendment, 2026-12-08 — the host is trimmed too, to its roots
+
+Filed by the session for [#400](https://github.com/Hafeok/Varve/issues/400), unaccepted (ADR 0066). Ruled by the maintainer on #427 (2026-12-08, question C): #400 goes first, as a pull request of its own on .NET 10.
+
+Point 4 said the app's assembly is kept whole. Blazor's partial mode copies
+it instead of linking it, so nothing in it was removed. The host carried the
+whole decision ledger DD generates: 1,940 types of metadata, with no code, in
+the first screen (#375).
+
+**The host is now marked trimmable** (`IsTrimmable` in
+`src/Varve.WebUi/Varve.WebUi.csproj`). The mode stays `partial`, and the size
+switches and warnings-as-errors of point 4 are unchanged. The trimmer now
+links the host like Varve's libraries. Two of its namespaces are rooted
+whole, in `src/Varve.WebUi/HostRoots.xml`, because Blazor reaches them by
+reflection:
+- `Varve.WebUi.Pages`: the router finds every `@page` component by its
+  `[Route]` attribute. `CommitsPage`'s `[JSInvokable]` method is here too.
+  These are all of the host's pages and its only `[JSInvokable]`.
+- `Varve.WebUi.App`: `MainLayout` reaches the router only as an object in
+  a `ParameterView` dictionary, so the trimmer doesn't see what it needs.
+  This is the `CtorNotLocated` failure of point 4.
+
+Nothing else is rooted, the ledger included:
+- The DI container's registrations and `DotNetObjectReference<T>` carry
+  the trimming annotations that keep what they activate.
+- The host binds no configuration to types.
+- The publish has no trim warning. A trim warning is an error (point 4).
+
+The trimmer keeps one ledger type, `TheWebUisPrivateAssemblies`, which a
+`[Contract]` on a kept type cites, plus the two attribute types.
+
+**Measured** on clean `dotnet publish src/Varve.WebUi -c Release` runs on
+.NET 10, from `main` at `953331a7`, with `eng/browser-size.cs`'s own measure:
+
+| | Before | After |
+|---|---:|---:|
+| First screen (brotli) | 1,906.8 kB | **1,813.2 kB** (−93.6) |
+| Lazy set (brotli) | 96.6 kB | 96.3 kB |
+| The host's `.wasm` (raw) | 682,261 B | 185,109 B |
+| The host's types, nested included | 2,144 | 163 |
+
+The browser tests (`tests/Varve.WebUi.Browser.Tests`) give the same result
+on both publishes: 8 pass. The 2 sign-in legs fail here, because they need
+the OAuth2 mock container and this machine has no Docker daemon. The 3
+skipped legs need Zitadel or a running image. CI runs all of them.
+
+ADR 0205's budget is not changed here. The ruling is
+`TheHostIsTrimmedToItsRoots`.

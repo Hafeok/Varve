@@ -38,6 +38,12 @@
     <PublishTrimmed>true</PublishTrimmed>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
 
+    <!-- The host is trimmed too (#400; ADR 0200 point 4, amended 2026-12-08).
+         Kept whole, it carried the whole decision ledger, 1,940 types of
+         metadata, into the first screen. HostRoots.xml roots what Blazor
+         reaches by reflection, and nothing else. -->
+    <IsTrimmable>true</IsTrimmable>
+
     <!-- The feature switches the browser size measurements used (ADR 0200):
          nothing a page has no use for. No ICU and no time zone data are
          below, at publish: each relinks the runtime too. -->
@@ -118,6 +124,7 @@
          are kept through them, and what they use of Varve.Sparql is trimmed
          from there. -->
     <TrimmerRootDescriptor Include="ExplorerRoots.xml" />
+    <TrimmerRootDescriptor Include="HostRoots.xml" />
   </ItemGroup>
 
 </Project>
