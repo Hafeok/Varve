@@ -226,20 +226,31 @@ comparison is made.
 - **What the check found.** One behaviour, the first of §13.4 in
   `docs/spec/sparql-evaluation.md`: Oxigraph stores typed literals by value,
   so `"0123"^^xsd:integer` comes back as `"123"`. `expected.json` also
-  carries a diagnostic hash, Varve's answer with `xsd:integer` and
-  `xsd:decimal` made canonical. It says why a check failed and never lets a
-  run be timed. On 2026-12-08 Oxigraph's answer equalled it exactly on BSBM
-  Q10 and on every `StoreDataset` workload whose answer holds an object
-  literal. Those rows are not timed, pending the maintainer's ruling on #381
-  on whether "equal by value" may be timed, labelled.
+  carries a second hash, Varve's answer with `xsd:integer` and `xsd:decimal`
+  made canonical, and the number of literals that differ. On 2026-12-08
+  Oxigraph's answer equalled that hash exactly on BSBM Q10 and on every
+  `StoreDataset` workload whose answer holds an object literal, and on
+  nothing else.
+- **Equal by value, for the `StoreDataset` rows only.** The maintainer ruled
+  on #381 on 2026-12-11 (option (b)): a `StoreDataset` workload (`INSERT
+  DATA`, `DELETE/INSERT WHERE`, the commits and the scans) is timed when
+  Oxigraph's answer equals Varve's exactly or equals it by value exactly: the
+  same count, and the SHA-256 of Varve's answer made canonical. Each such row
+  says so, with the number of literals Oxigraph answers in canonical form.
+  Any other difference still refuses the time. This is a second, weaker
+  equality, limited to one named behaviour and to data that writes
+  non-canonical integers on purpose. **A query is never checked this way**:
+  a query answer that differs in its terms is a disagreement, so BSBM Q10
+  stays untimed, and the BSBM mix, the CONSTRUCT, RDFC-1.0 and the bulk load
+  keep the exact check.
 - **A stall is not a time.** With eight writers each calling `Store::flush()`
   after every commit, RocksDB stopped making progress (#434). The harness's
   watchdog reports such a row as stalled, with no time, and exits non-zero.
 - **The pyoxigraph rows are history.** They stay in their milestone sections,
   dated. Every in-process comparison the harness can time is made through
   it, and the script it replaces is removed: `bsbm.py` and `bulk.py` on
-  2026-12-08. `update.py` and `store.py` stay until the harness times their
-  workloads, that is, until the by-value question is ruled.
+  2026-12-08, and `update.py` and `store.py` on 2026-12-11, once the
+  harness timed their workloads under the ruling above.
   `differential.py` stays, because it times nothing: it records Oxigraph's
   answers for §13.4.
 

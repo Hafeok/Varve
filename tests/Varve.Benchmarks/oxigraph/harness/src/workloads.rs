@@ -14,13 +14,16 @@
 //! - `concurrent`: single-quad commits from 1 and 8 threads, the counterpart
 //!   of Varve's `--concurrent-commits`.
 //!
+//! The four scripts named are removed, `bsbm.py` and `bulk.py` on 2026-12-08
+//! and `update.py` and `store.py` on 2026-12-11; git keeps them.
+//!
 //! Every write to RocksDB runs twice: with Oxigraph's default, which returns
 //! before RocksDB's write-ahead log is synced (the crate offers no per-write
 //! sync), and with `Store::flush()` after every commit, which flushes
 //! RocksDB's memtables to its data files. Neither is called synced.
 
 use crate::answer::{self, Answer, Failure};
-use crate::expect::{agrees, describe, require_count, Expected};
+use crate::expect::{agreement, describe, require_count, Agreement, Equality, Expected};
 use crate::json::Json;
 use crate::measure::{rate_line, repeat};
 use oxigraph::io::{RdfFormat, RdfParser, RdfSerializer};
@@ -140,12 +143,14 @@ fn store_lines(store: &Store) -> Result<Vec<String>, Failure> {
     Ok(lines)
 }
 
-/// The full check: Oxigraph's whole store against Varve's answer.
-fn check_store(expected: &Expected, name: &str, store: &Store) -> Result<bool, Failure> {
+/// The full check: Oxigraph's whole store against Varve's answer. Only the
+/// `StoreDataset` workloads (update and store) check a whole store, so the
+/// check allows equality by value (ruling (b) on #381; see `Equality`).
+fn check_store(expected: &Expected, name: &str, store: &Store) -> Result<Agreement, Failure> {
     let want = expected.answer(name)?;
     let got = answer::of_quad_lines(store_lines(store)?, true);
-    println!("  check {}", describe(name, want, &got));
-    Ok(agrees(want, &got))
+    println!("  check {}", describe(name, want, &got, Equality::ByValue));
+    Ok(agreement(want, &got, Equality::ByValue))
 }
 
 fn ms(d: Duration) -> String {
@@ -175,8 +180,8 @@ pub fn bsbm(dir: &Path) -> Result<bool, Failure> {
         };
         let want = expected.answer(name)?;
         let got = run_once()?;
-        println!("  check {}", describe(name, want, &got));
-        if !agrees(want, &got) {
+        println!("  check {}", describe(name, want, &got, Equality::Exact));
+        if !agreement(want, &got, Equality::Exact).agrees() {
             all_agree = false;
             continue;
         }
@@ -245,7 +250,8 @@ pub fn update(dir: &Path) -> Result<bool, Failure> {
         };
         let check = Store::new()?;
         run(&check)?;
-        if !check_store(&expected, &name, &check)? {
+        let agreed = check_store(&expected, &name, &check)?;
+        if !agreed.agrees() {
             all_agree = false;
             continue;
         }
@@ -265,7 +271,7 @@ pub fn update(dir: &Path) -> Result<bool, Failure> {
         if let Some(failure) = failure {
             return Err(failure.into());
         }
-        println!("{name:22} {}", stats.line());
+        println!("{name:22} {}{}", stats.line(), agreed.mark());
     }
 
     // DELETE/INSERT WHERE: the move and its reverse over one loaded store.
@@ -297,12 +303,19 @@ pub fn update(dir: &Path) -> Result<bool, Failure> {
     };
     let after_pair = "delete-insert-where, the store after each pair";
     let named = "delete-insert-where, predicate 3 in named graphs";
-    let pair_agrees = check_store(&expected, after_pair, &store)? && {
+    let after = check_store(&expected, after_pair, &store)?;
+    let pair = if after.agrees() {
         let got = moved(&store)?;
-        println!("  check {}", describe(named, expected.answer(named)?, &got));
-        agrees(expected.answer(named)?, &got)
+        println!("  check {}", describe(named, expected.answer(named)?, &got, Equality::ByValue));
+        match agreement(expected.answer(named)?, &got, Equality::ByValue) {
+            Agreement::Differs => Agreement::Differs,
+            Agreement::Exact => after,
+            Agreement::ByValue => Agreement::ByValue,
+        }
+    } else {
+        Agreement::Differs
     };
-    if pair_agrees {
+    if pair.agrees() {
         let mut failure = None;
         let stats = repeat(4, 16, |_| {
             request(&store).unwrap_or_else(|e| {
@@ -314,10 +327,10 @@ pub fn update(dir: &Path) -> Result<bool, Failure> {
             return Err(failure.into());
         }
         // 20 requests, an even number: the store is where it started.
-        if !check_store(&expected, after_pair, &store)? {
+        if check_store(&expected, after_pair, &store)? != after {
             return Err("the store after the timed requests is not Varve's".into());
         }
-        println!("{:22} {}", "delete-insert-where", stats.line());
+        println!("{:22} {}{}", "delete-insert-where", stats.line(), pair.mark());
     } else {
         all_agree = false;
     }
@@ -352,8 +365,8 @@ pub fn update(dir: &Path) -> Result<bool, Failure> {
         }
         let want = expected.answer(name)?;
         let got = answer::of_document(&document);
-        println!("  check {}", describe(name, want, &got));
-        if !agrees(want, &got) {
+        println!("  check {}", describe(name, want, &got, Equality::Exact));
+        if !agreement(want, &got, Equality::Exact).agrees() {
             all_agree = false;
             continue;
         }
@@ -470,7 +483,8 @@ pub fn store(dir_export: &Path) -> Result<bool, Failure> {
         for (name, count, run) in &workloads {
             let (_dir, check) = backing.open()?;
             run(&check, &backing)?;
-            if !check_store(&expected, name, &check)? {
+            let agreed = check_store(&expected, name, &check)?;
+            if !agreed.agrees() {
                 all_agree = false;
                 continue;
             }
@@ -492,7 +506,7 @@ pub fn store(dir_export: &Path) -> Result<bool, Failure> {
             if let Some(failure) = failure {
                 return Err(failure.into());
             }
-            println!("{name} | {} | {}", backing.label(), stats.line());
+            println!("{name} | {} | {}{}", backing.label(), stats.line(), agreed.mark());
         }
     }
 
@@ -549,8 +563,9 @@ fn scans(
         }
         let want = expected.answer(name)?;
         let got = answer::of_quad_lines(lines, distinct);
-        println!("  check {}", describe(name, want, &got));
-        if !agrees(want, &got) {
+        println!("  check {}", describe(name, want, &got, Equality::ByValue));
+        let agreed = agreement(want, &got, Equality::ByValue);
+        if !agreed.agrees() {
             all_agree = false;
             continue;
         }
@@ -575,7 +590,7 @@ fn scans(
         if let Some(failure) = failure {
             return Err(failure.into());
         }
-        println!("{name} | {where_} | {}", stats.line());
+        println!("{name} | {where_} | {}{}", stats.line(), agreed.mark());
     }
     Ok(all_agree)
 }
@@ -606,8 +621,8 @@ pub fn bulk(file: &Path, runs: usize) -> Result<bool, Failure> {
                 require_count("bulk load", want.count, store.len()? as u64)?;
             } else {
                 let got = answer::of_quad_lines(store_lines(&store)?, true);
-                println!("  check {}", describe("bulk load", &want, &got));
-                if !agrees(&want, &got) {
+                println!("  check {}", describe("bulk load", &want, &got, Equality::Exact));
+                if !agreement(&want, &got, Equality::Exact).agrees() {
                     return Ok(false);
                 }
                 checked = true;

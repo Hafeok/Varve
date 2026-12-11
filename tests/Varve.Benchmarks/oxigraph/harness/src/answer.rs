@@ -25,8 +25,13 @@ pub struct Answer {
     pub count: u64,
     pub sha256: Option<String>,
     /// Varve's answer with every xsd:integer and xsd:decimal literal in its
-    /// canonical form; diagnostic only, never a reason to time a run.
+    /// canonical form. It times a run only where the workload's equality is
+    /// `Equality::ByValue` (the `StoreDataset` rows); for a query it only says
+    /// why the check failed.
     pub sha256_by_value: Option<String>,
+    /// How many xsd:integer and xsd:decimal literals in Varve's answer are
+    /// not in canonical form: the number a by-value agreement rests on.
+    pub by_value_literals: Option<u64>,
 }
 
 pub type Failure = Box<dyn std::error::Error>;
@@ -108,7 +113,7 @@ pub fn of_results(results: QueryResults<'_>) -> Result<Answer, Failure> {
             }
             lines.sort();
             let (count, sha) = digest(Some(&header), &lines, false);
-            Ok(Answer { kind: "solutions", count, sha256: Some(sha), sha256_by_value: None })
+            Ok(Answer { kind: "solutions", count, sha256: Some(sha), sha256_by_value: None, by_value_literals: None })
         }
         QueryResults::Graph(triples) => {
             let mut lines = Vec::new();
@@ -117,7 +122,7 @@ pub fn of_results(results: QueryResults<'_>) -> Result<Answer, Failure> {
             }
             lines.sort();
             let (count, sha) = digest(None, &lines, true);
-            Ok(Answer { kind: "triples", count, sha256: Some(sha), sha256_by_value: None })
+            Ok(Answer { kind: "triples", count, sha256: Some(sha), sha256_by_value: None, by_value_literals: None })
         }
         QueryResults::Boolean(_) => Err("a workload query answered a boolean".into()),
     }
@@ -127,7 +132,7 @@ pub fn of_results(results: QueryResults<'_>) -> Result<Answer, Failure> {
 pub fn of_quad_lines(mut lines: Vec<String>, distinct: bool) -> Answer {
     lines.sort();
     let (count, sha) = digest(None, &lines, distinct);
-    Answer { kind: "quads", count, sha256: Some(sha), sha256_by_value: None }
+    Answer { kind: "quads", count, sha256: Some(sha), sha256_by_value: None, by_value_literals: None }
 }
 
 pub fn of_document(bytes: &[u8]) -> Answer {
@@ -136,5 +141,6 @@ pub fn of_document(bytes: &[u8]) -> Answer {
         count: bytes.iter().filter(|b| **b == b'\n').count() as u64,
         sha256: Some(hex(&Sha256::digest(bytes))),
         sha256_by_value: None,
+        by_value_literals: None,
     }
 }

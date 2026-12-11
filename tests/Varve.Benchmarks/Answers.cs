@@ -45,7 +45,7 @@ namespace Varve.Benchmarks;
 /// </remarks>
 internal static partial class Answers
 {
-    internal sealed record Answer(string Kind, long Count, string? Sha256, string? Sha256ByValue = null);
+    internal sealed record Answer(string Kind, long Count, string? Sha256, string? Sha256ByValue = null, long? ByValueLiterals = null);
 
     /// <summary>Writes <c>expected.json</c>: the workload's name and each answer, by name, in the order given.</summary>
     internal static void Write(string path, string workload, string producedBy, IEnumerable<(string Name, Answer Answer)> answers)
@@ -71,6 +71,11 @@ internal static partial class Answers
             if (answer.Sha256ByValue is { } byValue)
             {
                 json.WriteString("sha256ByValue", byValue);
+            }
+
+            if (answer.ByValueLiterals is { } literals)
+            {
+                json.WriteNumber("byValueLiterals", literals);
             }
 
             json.WriteEndObject();
@@ -121,7 +126,7 @@ internal static partial class Answers
             header.Append(solutions.Variables[column].Name);
         }
 
-        return new Answer("solutions", lines.Count, Digest(header.ToString(), lines, distinct: false), Digest(header.ToString(), ByValue(lines), distinct: false));
+        return new Answer("solutions", lines.Count, Digest(header.ToString(), lines, distinct: false), Digest(header.ToString(), ByValue(lines), distinct: false), NonCanonical(lines, distinct: false));
     }
 
     internal static Answer Triples(TripleResults triples)
@@ -135,7 +140,7 @@ internal static partial class Answers
 
         lines.Sort(StringComparer.Ordinal);
         int distinct = Distinct(lines);
-        return new Answer("triples", distinct, Digest(null, lines, distinct: true), Digest(null, ByValue(lines), distinct: true));
+        return new Answer("triples", distinct, Digest(null, lines, distinct: true), Digest(null, ByValue(lines), distinct: true), NonCanonical(lines, distinct: true));
     }
 
     /// <summary>The quads a pinned view matches for a pattern, as a set.</summary>
@@ -156,7 +161,7 @@ internal static partial class Answers
 
         lines.Sort(StringComparer.Ordinal);
         int distinct = Distinct(lines);
-        return new Answer("quads", distinct, Digest(null, lines, distinct: true), Digest(null, ByValue(lines), distinct: true));
+        return new Answer("quads", distinct, Digest(null, lines, distinct: true), Digest(null, ByValue(lines), distinct: true), NonCanonical(lines, distinct: true));
     }
 
     /// <summary>The quads of several patterns, as one multiset: each pattern's matches in turn.</summary>
@@ -180,7 +185,7 @@ internal static partial class Answers
         }
 
         lines.Sort(StringComparer.Ordinal);
-        return new Answer("quads", lines.Count, Digest(null, lines, distinct: false), Digest(null, ByValue(lines), distinct: false));
+        return new Answer("quads", lines.Count, Digest(null, lines, distinct: false), Digest(null, ByValue(lines), distinct: false), NonCanonical(lines, distinct: false));
     }
 
     /// <summary>A document's bytes as written: its line count and SHA-256.</summary>
@@ -200,11 +205,39 @@ internal static partial class Answers
     /// The lines with every <c>xsd:integer</c> and <c>xsd:decimal</c> literal
     /// written in its XSD 1.1 canonical form: the form an engine that stores
     /// typed literals by value answers with (<c>docs/spec/sparql-evaluation.md</c>
-    /// §13.4). Diagnostic only: an answer equal to Varve's by value alone
-    /// still differs from it, and the harness says which it is.
+    /// §13.4). The harness accepts an answer equal to Varve's by value only on
+    /// the <c>StoreDataset</c> workloads (ruling (b) on #381, 2026-12-11) and
+    /// marks each such row; for a query it only says why the check failed.
     /// </summary>
     private static List<string> ByValue(List<string> lines) =>
         [.. lines.Select(line => Numeric().Replace(line, match => "\"" + Canonical(match.Groups[1].Value, match.Groups[2].Value == "decimal") + "\"^^<http://www.w3.org/2001/XMLSchema#" + match.Groups[2].Value + ">"))];
+
+    /// <summary>
+    /// How many <c>xsd:integer</c> and <c>xsd:decimal</c> literals in the
+    /// answer (sorted lines; each distinct line once where the answer is a
+    /// set) are not in canonical form: the number an agreement by value rests
+    /// on, which the harness names beside each such row (ruling (b) on #381).
+    /// </summary>
+    private static long NonCanonical(List<string> lines, bool distinct)
+    {
+        lines.Sort(StringComparer.Ordinal);
+        long count = 0;
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (distinct && i > 0 && string.Equals(lines[i], lines[i - 1], StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Match match in Numeric().Matches(lines[i]))
+            {
+                count += string.Equals(match.Groups[1].Value, Canonical(match.Groups[1].Value, match.Groups[2].Value == "decimal"), StringComparison.Ordinal) ? 0 : 1;
+            }
+        }
+
+        return count;
+    }
 
     [GeneratedRegex("\"([-+]?[0-9]*\\.?[0-9]*)\"\\^\\^<http://www\\.w3\\.org/2001/XMLSchema#(integer|decimal)>")]
     private static partial Regex Numeric();
