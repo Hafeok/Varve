@@ -6,6 +6,7 @@
 // workflow (ADR 0102, docs/releases.md).
 //
 //   dotnet run eng/release.cs -- --check [--base <ref>]
+//   dotnet run eng/release.cs -- --proposed [--base <ref>] [--release <version>]
 //   dotnet run eng/release.cs -- --plan [--dry-run] [--landing] [--since <sha>] [--fallback <dir>] [--offline]
 //   dotnet run eng/release.cs -- --draft <version>
 //   dotnet run eng/release.cs -- --sbom <version> [--syft <syft>] [--binary <rid>]... [--image <p>=<json>]...
@@ -13,6 +14,7 @@
 //   dotnet run eng/release.cs -- --sbom-fixtures tests/fixtures/release-sbom
 //   dotnet run eng/release.cs -- --notes <version> --into <dir>
 //   dotnet run eng/release.cs -- --fixtures tests/fixtures/releases
+//   dotnet run eng/release.cs -- --closed-fixtures
 //
 // A release is a decision, and this repository files decisions. Adding
 // releases/<version>.yaml to a pull request proposes the release; landing that
@@ -20,28 +22,50 @@
 // --plan, then every gate at the commit under release, then the gates App tags
 // it. Nothing in the path holds a credential of a person or waits for one.
 //
+// --- closed and proposed (ADR 0102, amended 2026-12-08; #358) ------------------
+//
+// A descriptor the base's tree holds is CLOSED, whether or not its tag exists
+// yet: main holds it, so it has landed, and nothing is added to it. A
+// descriptor HEAD's releases/ holds and the base does not is PROPOSED, and
+// nothing else is. The base is the pull request's (GITHUB_BASE_REF), a push to
+// main's before, or origin/main (ResolveBase); no tag is read, so a clone with
+// every tag, some or none gets the same answer. --proposed prints the
+// proposed descriptors' paths, one per line, for every other reader (ci.yml's
+// SBOM step, eng/ci.cs's release-sbom job); --release <version> counts that
+// version as proposed too, which is how release.yml's call of ci.yml names the
+// release it cuts, even when main already holds it (a cut retried by hand).
+//
 // --- --check (eng/ci.cs, every pull request) -----------------------------------
 //
 // Every descriptor's shape (lib/Releases.cs), that CHANGELOG.md is the
-// projection of releases/, that a cut descriptor is not edited (it is
-// immutable; corrections are a new version), and for each proposed descriptor
-// — one with no tag, or one this range adds — everything its basis says,
-// resolved at the commit under release (`commit:` if set, else HEAD):
+// projection of releases/, that a closed descriptor is not edited or deleted
+// (a correction is a new version), and for each proposed descriptor
+// everything its basis says, resolved at the commit under release (`commit:`
+// if set, else HEAD) against the releases the base holds:
 //
-//   version          not tagged already, and after every v* tag by precedence:
-//                    never reused, which NuGet's immutability requires anyway
+//   version          not held by the base already, and after every version it
+//                    holds by precedence: never reused, which NuGet's
+//                    immutability requires anyway
 //   commit           resolves, and is an ancestor of main
-//   issue: N         closed by a commit in the range from the previous v* tag
-//                    (a Closes/Fixes/Resolves #N line); online, it exists
-//   adr: NNNN        complete both ways: exactly the ADRs added since the
-//                    previous v* tag, each with status Accepted
+//   issue: N         closed by a commit reachable from the commit under
+//                    release (a Closes/Fixes/Resolves #N line), and named by
+//                    no earlier descriptor; online, it exists
+//   adr: NNNN        complete both ways: exactly the ADRs no earlier release
+//                    shipped, each with status Accepted. What shipped is the
+//                    ADRs at the newest earlier descriptor with `commit:` (a
+//                    record or a retro-cut), and every later one's adr: lines
 //   storage-format   equals FormatVersion.Current in Varve.Store, so ADR
 //                    0072's read-forever commitment is a reviewed line
 //   delta-format     equals DeltaFormat.Current in Varve.Delta, required
 //                    whenever the commit carries it (ADR 0128): the change
 //                    feed's read-forever commitment, a reviewed line too
 //   accepted-by      a human in eng/identities.json who may approve for every
-//                    agent that authored a commit in the range (ADR 0087)
+//                    agent that authored a commit in the range: from the
+//                    previous release's `commit:`, or else from the merge base
+//                    of every commit that added its file (a file added on two
+//                    branches has two), to the commit under release. That
+//                    range never loses a commit the release ships; it may hold
+//                    more (#358, checked against every release)
 //
 // and prints how the pull request lands: the maintainer pushes its approved
 // head to land/<name>, and main is fast-forwarded to it.
@@ -59,7 +83,9 @@
 // is not cut and leaves no tag; it is recovered by a retro-cut, `commit:`
 // naming the approved head, which is an ancestor of main and carries the run.
 //
-// One release at a time: two pending descriptors are refused. --since <sha>
+// --plan is the cutter's question, not a pull request's: a descriptor on main
+// with no tag is pending, which is the one place a tag is read. One release
+// at a time: two pending descriptors are refused. --since <sha>
 // (a push's before) plans only when the push changed releases/, which is what
 // a workflow `paths` filter would do were the land/ dry run not on the same
 // trigger. --landing is a land/release-** push: the head is not on main yet,
@@ -93,7 +119,8 @@
 // pass through to eng/sbom.cs, which writes to --out (artifacts/sbom by
 // default). --from <dir> takes SBOMs already written
 // there instead, and refuses them unless every one was created on that day.
-// A tagged version is refused (rule 9), and so is a descriptor with no
+// A version the base holds is refused (rule 9: main holds it, so it is
+// closed, tagged or not), and so is a descriptor with no
 // `sbom:` block, which keeps its date. eng/land.cs refuses a descriptor dated
 // more than three days before the landing day and prints this command.
 //
@@ -130,6 +157,7 @@ string? baseRef = null;
 string? since = null;
 string? fallback = null;
 string? into = null;
+string? release = null;
 string releasesPath = Path.Combine(repositoryRoot, ReleaseFormat.Directory);
 string changelogPath = Path.Combine(repositoryRoot, "CHANGELOG.md");
 bool dryRun = false;
@@ -145,7 +173,7 @@ for (int i = 0; i < arguments.Length; i++)
 {
     switch (arguments[i])
     {
-        case "--check" or "--plan":
+        case "--check" or "--plan" or "--proposed" or "--closed-fixtures":
             mode = arguments[i][2..];
             break;
         case "--draft" or "--notes" or "--fixtures" or "--sbom" or "--sbom-fixtures" when i + 1 < arguments.Length:
@@ -154,6 +182,9 @@ for (int i = 0; i < arguments.Length; i++)
             break;
         case "--base" when i + 1 < arguments.Length:
             baseRef = arguments[++i];
+            break;
+        case "--release" when i + 1 < arguments.Length:
+            release = arguments[++i];
             break;
         case "--since" when i + 1 < arguments.Length:
             since = arguments[++i];
@@ -205,6 +236,8 @@ try
     return mode switch
     {
         "check" => await Check(repository, releasesPath, changelogPath, baseRef ?? ResolveBase(repository), isFixture: false, Console.Out),
+        "proposed" => ListProposed(repository, releasesPath, baseRef ?? ResolveBase(repository), release),
+        "closed-fixtures" => await ClosedFixtures(),
         "plan" => await Plan(repository, releasesPath, since, fallback, dryRun, landing, offline),
         "draft" => Draft(repository, modeArgument!),
         "notes" => Notes(repository, releasesPath, modeArgument!, into),
@@ -223,17 +256,16 @@ catch (GitException exception)
 
 static int Usage()
 {
-    Console.Error.WriteLine("release: one of --check, --plan, --draft <version>, --notes <version> --into <dir>, --sbom <version>, --fixtures <dir>, --sbom-fixtures <dir>.");
+    Console.Error.WriteLine("release: one of --check, --proposed, --plan, --draft <version>, --notes <version> --into <dir>, --sbom <version>, --fixtures <dir>, --sbom-fixtures <dir>, --closed-fixtures.");
     return 2;
 }
 
 // --- --check ---------------------------------------------------------------------
 
-static async Task<int> Check(Repository repository, string releasesPath, string changelogPath, string? baseRef, bool isFixture, TextWriter output)
+static async Task<int> Check(Repository repository, string releasesPath, string changelogPath, string? baseRef, bool isFixture, TextWriter output, bool online = true)
 {
     List<string> problems = [];
     List<Descriptor> descriptors = ReleaseFormat.ReadDirectory(repository.Relative(releasesPath), problems);
-    HashSet<string> tags = repository.Tags();
 
     foreach (Descriptor descriptor in descriptors)
     {
@@ -261,49 +293,37 @@ static async Task<int> Check(Repository repository, string releasesPath, string 
         }
     }
 
-    // Immutable once cut, and what this range proposes.
-    HashSet<string> added = new(StringComparer.Ordinal);
-
-    if (!isFixture && baseRef is not null && repository.Exists(baseRef))
+    // What main holds is closed (#358): judged by the base's tree, never by a tag.
+    if (baseRef is null || !repository.Exists(baseRef))
     {
-        string relative = repository.Relative(releasesPath);
-        output.WriteLine($"note base {baseRef}");
-
-        foreach ((string status, string file) in repository.Changes(baseRef, "HEAD", relative))
-        {
-            string version = Path.GetFileNameWithoutExtension(file);
-
-            if (!file.EndsWith(".yaml", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (status == "A")
-            {
-                added.Add(version);
-            }
-            else if (tags.Contains(version))
-            {
-                problems.Add($"{file}: {version} is cut, and a cut descriptor is immutable; a correction is a new version (docs/releases.md §2)");
-            }
-        }
+        problems.Add($"no base to judge the descriptors against ({baseRef ?? "none resolved"}): a descriptor is closed by being on main, and no tag stands in for that; "
+            + "fetch main (git fetch origin main) or give --base <ref>");
+        return Report(problems, $"{descriptors.Count} descriptor(s)", output);
     }
 
-    List<Descriptor> proposed = [.. descriptors.Where(descriptor => descriptor.Version is not null
-        && (isFixture || !tags.Contains(descriptor.Version) || added.Contains(descriptor.Version)))];
+    ReleaseHistory history = new(repository, baseRef);
+    output.WriteLine($"note base {baseRef}: {history.Count} descriptor(s) on it, closed");
+
+    if (!isFixture)
+    {
+        problems.AddRange(history.EditsOfClosed("HEAD"));
+    }
+
+    List<Descriptor> proposed = isFixture ? [.. descriptors.Where(static descriptor => descriptor.Version is not null)] : Proposed(descriptors, history, release: null);
 
     foreach (Descriptor descriptor in proposed)
     {
         // A release cut before descriptors, recorded afterwards: pinned to its
-        // tag's commit, it is checked for what it can be, and never cut again.
-        if (IsRecord(repository, descriptor, tags))
+        // commit, older than a release main holds, checked for what it can
+        // be, and never cut.
+        if (IsRecord(history, descriptor))
         {
             CheckRecord(repository, descriptor, problems);
-            output.WriteLine($"note {descriptor.Version} records a release cut before descriptors, at {descriptor.Commit![..12]}; the cut skips it");
+            output.WriteLine($"note {descriptor.Version} records a release cut before descriptors, at {descriptor.Commit![..Math.Min(12, descriptor.Commit!.Length)]}; the cut skips it");
             continue;
         }
 
-        Resolution? resolution = Resolve(repository, descriptor, tags, problems, landing: false);
+        Resolution? resolution = Resolve(repository, descriptor, history, problems, landing: false);
 
         if (resolution is null)
         {
@@ -312,7 +332,7 @@ static async Task<int> Check(Repository repository, string releasesPath, string 
 
         output.WriteLine($"note {descriptor.Version} would be cut at {resolution.Sha[..12]}, after {resolution.Previous ?? "no earlier release"}");
 
-        if (!isFixture)
+        if (!isFixture && online)
         {
             string? token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
             string? name = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY");
@@ -325,7 +345,10 @@ static async Task<int> Check(Repository repository, string releasesPath, string 
             {
                 output.WriteLine($"note offline: that {string.Join(", ", resolution.Issues.Select(issue => $"#{issue}"))} exist, and the head guard, are checked by the release workflow");
             }
+        }
 
+        if (!isFixture)
+        {
             output.WriteLine();
             output.WriteLine($"     {descriptor.Version} lands at its approved head, never by a merge commit (docs/releases.md §3):");
             output.WriteLine("       the maintainer pushes the approved head to land/<name>, CI and agent review run there,");
@@ -337,6 +360,40 @@ static async Task<int> Check(Repository repository, string releasesPath, string 
     }
 
     return Report(problems, $"{descriptors.Count} descriptor(s), {proposed.Count} proposed", output);
+}
+
+// Proposed (#358, ADR 0102 amended 2026-12-08): a descriptor in releases/
+// that the base's tree does not hold, and nothing else; --release names one
+// that counts as proposed whatever the base holds (release.yml's call, which
+// cuts what main holds). The one definition: --check, --sbom and --proposed
+// use it, and every other reader runs --proposed.
+static List<Descriptor> Proposed(IEnumerable<Descriptor> descriptors, ReleaseHistory history, string? release) =>
+    [.. descriptors.Where(descriptor => descriptor.Version is not null
+        && (!history.Holds(descriptor.Version) || string.Equals(descriptor.Version, ReleaseFormat.WithV(release), StringComparison.Ordinal)))];
+
+static int ListProposed(Repository repository, string releasesPath, string? baseRef, string? release)
+{
+    if (baseRef is null || !repository.Exists(baseRef))
+    {
+        Console.Error.WriteLine($"release: --proposed needs a base ({baseRef ?? "none resolved"}): a descriptor is proposed when main does not hold it, and no tag stands in for that; fetch main or give --base <ref>.");
+        return 2;
+    }
+
+    List<string> problems = [];
+    List<Descriptor> descriptors = ReleaseFormat.ReadDirectory(repository.Relative(releasesPath), problems);
+
+    if (release is not null && !descriptors.Any(descriptor => descriptor.Version == ReleaseFormat.WithV(release)))
+    {
+        Console.Error.WriteLine($"release: --release {release} has no descriptor in {repository.Relative(releasesPath)}.");
+        return 2;
+    }
+
+    foreach (Descriptor descriptor in Proposed(descriptors, new ReleaseHistory(repository, baseRef), release))
+    {
+        Console.WriteLine(repository.Relative(descriptor.Path).Replace('\\', '/'));
+    }
+
+    return 0;
 }
 
 static int Report(List<string> problems, string what, TextWriter output)
@@ -362,7 +419,7 @@ static int Report(List<string> problems, string what, TextWriter output)
 
 // --- resolving a descriptor ------------------------------------------------------
 
-static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet<string> tags, List<string> problems, bool landing)
+static Resolution? Resolve(Repository repository, Descriptor descriptor, ReleaseHistory history, List<string> problems, bool landing)
 {
     string path = descriptor.Path;
     string version = descriptor.Version!;
@@ -372,16 +429,24 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
         return null;
     }
 
-    if (tags.Contains(version))
+    if (history.Holds(version))
     {
-        problems.Add($"{path}: {version} is tagged already; versions are never reused, and a correction is a new version");
+        problems.Add($"{path}: {version} is held by {history.Ref} already (releases/{version}.yaml); versions are never reused, and a correction is a new version");
     }
 
-    string? newest = tags.Where(tag => ReleaseFormat.Version.IsMatch(tag)).OrderByDescending(tag => tag, Comparer<string>.Create(ReleaseFormat.Compare)).FirstOrDefault();
+    string? newest = history.Newest;
 
-    if (newest is not null && ReleaseFormat.Compare(version, newest) <= 0 && !tags.Contains(version))
+    if (newest is not null && ReleaseFormat.Compare(version, newest) <= 0 && !history.Holds(version))
     {
-        problems.Add($"{path}: {version} does not come after {newest}, the newest release, by SemVer precedence");
+        problems.Add($"{path}: {version} does not come after {newest}, the newest release {history.Ref} holds, by SemVer precedence");
+    }
+
+    // The basis is judged against the whole history: a shallow clone would
+    // lose the commits that added a descriptor, and with them the range.
+    if (repository.IsShallow())
+    {
+        problems.Add($"{path}: this clone is shallow, so {version}'s basis cannot be resolved; a release needs the full history (git fetch --unshallow, or fetch-depth: 0)");
+        return null;
     }
 
     // The commit under release.
@@ -404,11 +469,14 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
         problems.Add($"{path}: the land/ head {sha[..12]} does not descend from {main}, so main cannot be fast-forwarded to it");
     }
 
-    string? previous = repository.PreviousTag(sha);
-    string range = previous is null ? sha : $"{previous}..{sha}";
-    List<CommitInfo> commits = repository.Commits(range);
+    // The releases before this one are the descriptors the base holds, by
+    // precedence: no tag is read (#358).
+    IReadOnlyList<Descriptor> earlier = history.Before(version);
+    Descriptor? previous = earlier.Count == 0 ? null : earlier[^1];
 
-    // issue: each closed by a commit in the range.
+    // issue: each closed by a commit the commit under release carries, and
+    // named by no earlier release: a milestone is released once.
+    List<CommitInfo> carried = repository.Commits(sha);
     List<int> issues = [];
 
     foreach (BasisLine issueLine in descriptor.Basis.Where(line => line.Kind == "issue"))
@@ -421,16 +489,21 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
         issues.Add(issue);
         Regex closes = new(@"(?im)^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+)?#" + issue + @"\s*$", RegexOptions.CultureInvariant);
 
-        if (!commits.Any(commit => closes.IsMatch(commit.Message)))
+        if (!carried.Any(commit => closes.IsMatch(commit.Message)))
         {
-            problems.Add($"{path}:{issueLine.Line}: #{issue} is not closed by a commit in {range} (no 'Closes #{issue}' trailer); the release closes its milestone");
+            problems.Add($"{path}:{issueLine.Line}: #{issue} is not closed by a commit in the history of {sha[..12]} (no 'Closes #{issue}' trailer); the release closes its milestone");
+        }
+
+        if (earlier.FirstOrDefault(release => release.Basis.Any(line => line.Kind == "issue" && line.Value == issueLine.Value)) is { } named)
+        {
+            problems.Add($"{path}:{issueLine.Line}: #{issue} is in {named.Version}'s basis already; a milestone is released once");
         }
     }
 
-    // adr: complete both ways.
+    // adr: complete both ways, against what the earlier releases shipped.
     Dictionary<string, string> adrsAtTarget = repository.Adrs(sha);
-    Dictionary<string, string> adrsAtPrevious = previous is null ? [] : repository.Adrs(previous);
-    HashSet<string> firstShipped = [.. adrsAtTarget.Keys.Where(number => !adrsAtPrevious.ContainsKey(number))];
+    HashSet<string> shipped = history.ShippedAdrs(earlier);
+    HashSet<string> firstShipped = [.. adrsAtTarget.Keys.Where(number => !shipped.Contains(number))];
     HashSet<string> listed = [.. descriptor.Basis.Where(line => line.Kind == "adr").Select(line => line.Value)];
 
     foreach (BasisLine line in descriptor.Basis.Where(line => line.Kind == "adr"))
@@ -439,9 +512,9 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
         {
             problems.Add($"{path}:{line.Line}: ADR {line.Value} does not exist at {sha[..12]}");
         }
-        else if (adrsAtPrevious.ContainsKey(line.Value))
+        else if (shipped.Contains(line.Value))
         {
-            problems.Add($"{path}:{line.Line}: ADR {line.Value} shipped in {previous} already; basis names what this release ships first");
+            problems.Add($"{path}:{line.Line}: ADR {line.Value} shipped in {previous?.Version} or before already; basis names what this release ships first");
         }
         else if (!repository.IsAccepted(sha, file))
         {
@@ -453,6 +526,12 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
     {
         problems.Add($"{path}: ADR {missing} is first shipped by {version} and is not in basis; add '  - adr: {missing}'");
     }
+
+    // The range accepted-by covers: from the previous release's boundary to
+    // the commit under release.
+    string? boundary = previous is null ? null : history.Boundary(previous);
+    string range = boundary is null ? sha : $"{boundary[..12]}..{sha[..12]}";
+    List<CommitInfo> commits = boundary is null ? carried : repository.Commits(sha, "--not", boundary);
 
     // storage-format: Varve.Store's.
     BasisLine? formatLine = descriptor.Basis.FirstOrDefault(line => line.Kind == "storage-format");
@@ -499,14 +578,15 @@ static Resolution? Resolve(Repository repository, Descriptor descriptor, HashSet
         }
     }
 
-    return new Resolution(sha, previous, issues);
+    return new Resolution(sha, previous?.Version, issues);
 }
 
-// A descriptor for a version tagged before descriptors existed: its tag
-// exists, and its commit is that tag's commit.
-static bool IsRecord(Repository repository, Descriptor descriptor, HashSet<string> tags) =>
-    descriptor.Version is not null && descriptor.Commit is not null && tags.Contains(descriptor.Version)
-    && repository.ResolveCommit($"refs/tags/{descriptor.Version}") == descriptor.Commit;
+// A descriptor for a version cut before descriptors existed: pinned to its
+// commit, and older than a release the base holds, so it cannot be a new
+// release. No tag is read (#358).
+static bool IsRecord(ReleaseHistory history, Descriptor descriptor) =>
+    descriptor.Version is not null && descriptor.Commit is not null && !history.Holds(descriptor.Version)
+    && history.Newest is { } newest && ReleaseFormat.Compare(descriptor.Version, newest) < 0;
 
 // What a record can be checked for: the storage format its commit writes. Its
 // issues were closed by hand and its ADRs predate any basis; it is never cut.
@@ -776,7 +856,9 @@ static async Task<int> Plan(Repository repository, string releasesPath, string? 
     Descriptor release = pending[0];
     Console.WriteLine($"    PENDING      {release.Version} ({source})");
 
-    Resolution? resolution = problems.Count == 0 ? Resolve(repository, release, tags, problems, landing) : null;
+    // The releases before it are what the commit under release holds besides
+    // itself; the plan reads tags only to find what is pending.
+    Resolution? resolution = problems.Count == 0 ? Resolve(repository, release, new ReleaseHistory(repository, "HEAD", except: release.Version), problems, landing) : null;
 
     // The project's status, at the commit under release: the README that
     // ships in the packages names this release, and the roadmap marks what it
@@ -998,7 +1080,7 @@ static async Task<int> Fixtures(Repository repository, string root)
     {
         string name = Path.GetFileName(directory);
         StringWriter output = new();
-        int exit = await Check(repository, Path.Combine(directory, "releases"), Path.Combine(directory, "CHANGELOG.md"), baseRef: null, isFixture: true, output);
+        int exit = await Check(repository, Path.Combine(directory, "releases"), Path.Combine(directory, "CHANGELOG.md"), ResolveBase(repository), isFixture: true, output, online: false);
         string said = output.ToString();
         string[] expected = [.. File.ReadAllLines(Path.Combine(directory, "expect.txt")).Where(line => line.Trim().Length > 0 && !line.StartsWith('#'))];
         string[] missing = [.. expected.Where(line => !said.Contains(line.Trim(), StringComparison.Ordinal))];
@@ -1024,6 +1106,120 @@ static async Task<int> Fixtures(Repository repository, string root)
     Console.WriteLine(failures.Count == 0
         ? $"ok  every one of {cases.Length} failing release fixture(s) fails, for its own reason"
         : $"FAIL: {failures.Count} fixture(s) did not fail as expected: {string.Join(", ", failures)}");
+    return failures.Count == 0 ? 0 : 1;
+}
+
+// --- --closed-fixtures (#358) ----------------------------------------------------------
+
+// A landed descriptor is closed whether or not its tag exists. Each case
+// builds a scratch repository: a main whose v0.1.0 is cut and whose v0.2.0 has
+// landed, a branch, and the verdict expected; every case is judged three ways,
+// with every tag, with all but the newest, and with none, and must give the
+// same verdict each time (tests/fixtures/release-closed/README.md).
+static async Task<int> ClosedFixtures()
+{
+    string root = Path.Combine(Path.GetTempPath(), $"varve-release-closed-{Environment.ProcessId}");
+    List<string> failures = [];
+    int ran = 0;
+
+    try
+    {
+        foreach (ClosedCase fixture in ClosedCase.All)
+        {
+            string directory = Path.Combine(root, fixture.Name);
+            ScratchRepository scratch = ScratchRepository.Create(directory, tagSecond: fixture.SecondTagged);
+            fixture.Branch(scratch);
+            Repository repository = new(directory);
+
+            foreach ((string how, Action<ScratchRepository> tags) in (ValueTuple<string, Action<ScratchRepository>>[])[
+                ("every tag", static _ => { }),
+                ("all but the newest tag", static scratch => scratch.DropNewestTag()),
+                ("no tag", static scratch => scratch.DropTags())])
+            {
+                ran++;
+                scratch.RestoreTags();
+                tags(scratch);
+                StringWriter output = new();
+                string here = Directory.GetCurrentDirectory();
+                Directory.SetCurrentDirectory(directory);
+                int exit;
+
+                try
+                {
+                    exit = await Check(repository, Path.Combine(directory, "releases"), Path.Combine(directory, "CHANGELOG.md"), "main", isFixture: false, output, online: false);
+                }
+                finally
+                {
+                    Directory.SetCurrentDirectory(here);
+                }
+
+                string said = output.ToString();
+                string[] missing = [.. fixture.Says.Where(line => !said.Contains(line, StringComparison.Ordinal))];
+                string[] present = [.. fixture.NeverSays.Where(line => said.Contains(line, StringComparison.Ordinal))];
+
+                if (exit == fixture.Exit && missing.Length == 0 && present.Length == 0)
+                {
+                    Console.WriteLine($"ok   {fixture.Name}, {how}: exit {exit}{(fixture.Says.Length == 0 ? "" : $", saying {string.Join("; ", fixture.Says.Select(line => $"'{line}'"))}")}");
+                }
+                else
+                {
+                    failures.Add($"{fixture.Name} ({how})");
+                    Console.WriteLine($"FAIL {fixture.Name}, {how}: exit {exit}, expected {fixture.Exit}"
+                        + (missing.Length == 0 ? "" : $"; did not say {string.Join("; ", missing.Select(line => $"'{line}'"))}")
+                        + (present.Length == 0 ? "" : $"; said {string.Join("; ", present.Select(line => $"'{line}'"))}"));
+                    Console.WriteLine(said);
+                }
+            }
+        }
+
+        // --proposed --release names a version main already holds: the
+        // release workflow's call for a cut retried by hand.
+        {
+            ran++;
+            string directory = Path.Combine(root, "proposed-release");
+            ScratchRepository.Create(directory, tagSecond: false);
+            Repository repository = new(directory);
+            StringWriter listed = new();
+            TextWriter console = Console.Out;
+            string here = Directory.GetCurrentDirectory();
+            Directory.SetCurrentDirectory(directory);
+            Console.SetOut(listed);
+            int plain = ListProposed(repository, Path.Combine(directory, "releases"), "main", release: null);
+            string none = listed.ToString();
+            listed.GetStringBuilder().Clear();
+            int named = ListProposed(repository, Path.Combine(directory, "releases"), "main", release: "v0.2.0");
+            Console.SetOut(console);
+            Directory.SetCurrentDirectory(here);
+            string one = listed.ToString().Trim();
+
+            if (plain == 0 && none.Length == 0 && named == 0 && one == "releases/v0.2.0.yaml")
+            {
+                Console.WriteLine("ok   proposed-release: on main, --proposed lists nothing, and --release v0.2.0 lists releases/v0.2.0.yaml");
+            }
+            else
+            {
+                failures.Add("proposed-release");
+                Console.WriteLine($"FAIL proposed-release: exits {plain} and {named}; lists '{none.Trim()}' and '{one}'");
+            }
+        }
+    }
+    finally
+    {
+        try
+        {
+            Directory.Delete(root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    Console.WriteLine(failures.Count == 0
+        ? $"ok  every closed-descriptor fixture gives its verdict, with every tag, some and none ({ran} judgement(s))"
+        : $"FAIL: {failures.Count} judgement(s) did not give their verdict: {string.Join(", ", failures)}");
     return failures.Count == 0 ? 0 : 1;
 }
 
@@ -1063,9 +1259,18 @@ static int Sbom(Repository repository, string releasesPath, string requested, st
         return 2;
     }
 
-    if (repository.Tags().Contains(version))
+    // Closed once main holds it, tagged or not (#358).
+    string? baseRef = ResolveBase(repository);
+
+    if (baseRef is null || !repository.Exists(baseRef))
     {
-        Console.Error.WriteLine($"release: {version} is tagged, and a cut descriptor is never edited (docs/releases.md rule 9).");
+        Console.Error.WriteLine("release: --sbom needs a base to tell whether main holds the version (fetch main); no tag stands in for that.");
+        return 2;
+    }
+
+    if (new ReleaseHistory(repository, baseRef).Holds(version))
+    {
+        Console.Error.WriteLine($"release: {baseRef} holds {version}, so it is closed, tagged or not; a landed descriptor is never edited, and a correction is a new version (docs/releases.md rule 9).");
         return 1;
     }
 
@@ -1173,6 +1378,124 @@ sealed record CommitInfo(string Sha, string AuthorEmail, string Message);
 
 sealed class GitException(string message) : Exception(message);
 
+// The releases a commit holds (#358, ADR 0102 amended 2026-12-08): every
+// descriptor in its releases/, closed whether or not its tag exists. What
+// they shipped, and where the next release's range starts, are read from
+// them and from the history, never from a tag.
+sealed class ReleaseHistory
+{
+    private readonly Repository repository;
+    private readonly Dictionary<string, Descriptor> held = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> boundaries = new(StringComparer.Ordinal);
+
+    public ReleaseHistory(Repository repository, string reference, string? except = null)
+    {
+        this.repository = repository;
+        Ref = reference;
+
+        foreach (string file in repository.List(reference, ReleaseFormat.Directory).Where(static name => name.EndsWith(".yaml", StringComparison.Ordinal)))
+        {
+            string relative = $"{ReleaseFormat.Directory}/{file}";
+            Descriptor descriptor = ReleaseFormat.Parse(relative, repository.Show(reference, relative) ?? "", []);
+            string version = Path.GetFileNameWithoutExtension(file);
+
+            if (version != except)
+            {
+                held[version] = descriptor;
+            }
+        }
+    }
+
+    public string Ref { get; }
+
+    public int Count => held.Count;
+
+    public bool Holds(string version) => held.ContainsKey(version);
+
+    public string? Newest => held.Keys.Where(static version => ReleaseFormat.Version.IsMatch(version))
+        .OrderByDescending(static version => version, Comparer<string>.Create(ReleaseFormat.Compare)).FirstOrDefault();
+
+    // The releases held that come before a version, oldest first.
+    public IReadOnlyList<Descriptor> Before(string version) =>
+        [.. held.Where(pair => ReleaseFormat.Version.IsMatch(pair.Key) && ReleaseFormat.Compare(pair.Key, version) < 0)
+            .OrderBy(static pair => pair.Key, Comparer<string>.Create(ReleaseFormat.Compare))
+            .Select(static pair => pair.Value with { Version = pair.Key })];
+
+    // What the releases shipped: the ADRs at the newest one pinned to a
+    // commit (a record, or a retro-cut), and every later one's adr: lines,
+    // each checked complete when it landed.
+    public HashSet<string> ShippedAdrs(IReadOnlyList<Descriptor> earlier)
+    {
+        int pinned = -1;
+
+        for (int i = earlier.Count - 1; i >= 0 && pinned < 0; i--)
+        {
+            if (earlier[i].Commit is not null)
+            {
+                pinned = i;
+            }
+        }
+
+        HashSet<string> shipped = pinned < 0 ? [] : [.. repository.Adrs(earlier[pinned].Commit!).Keys];
+
+        foreach (Descriptor release in earlier.Skip(pinned + 1))
+        {
+            shipped.UnionWith(release.Basis.Where(static line => line.Kind == "adr").Select(static line => line.Value));
+        }
+
+        return shipped;
+    }
+
+    // Where the range after a release starts: its `commit:` when it pins
+    // one, else the merge base of every commit that added its file. Each
+    // of those holds the descriptor, so the merge base is an ancestor of the
+    // cut, and the range never loses a commit the release did not ship.
+    public string? Boundary(Descriptor release)
+    {
+        if (release.Commit is not null)
+        {
+            return repository.ResolveCommit(release.Commit);
+        }
+
+        string version = release.Version!;
+
+        if (!boundaries.TryGetValue(version, out string? boundary))
+        {
+            List<string> adders = repository.Adders(Ref, $"{ReleaseFormat.Directory}/{version}.yaml");
+            boundary = adders.Count switch
+            {
+                0 => null,
+                1 => adders[0],
+                _ => repository.MergeBase([.. adders]),
+            };
+            boundaries[version] = boundary;
+        }
+
+        return boundary;
+    }
+
+    // A closed descriptor is never edited or deleted (#358): HEAD's bytes are
+    // the base's, or HEAD lacks it only because it has not merged main since
+    // main gained it. eng/land.cs writes no descriptor, so nothing is exempt.
+    public IEnumerable<string> EditsOfClosed(string head)
+    {
+        string? mergeBase = repository.MergeBase(Ref, head);
+
+        foreach ((string version, Descriptor _) in held.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            string path = $"{ReleaseFormat.Directory}/{version}.yaml";
+            string? ours = repository.Blob(head, path);
+
+            if (ours is null ? mergeBase is not null && repository.Blob(mergeBase, path) is not null : ours != repository.Blob(Ref, path))
+            {
+                yield return $"{path}: {Ref} holds {version}, so it is closed, tagged or not; a landed descriptor is never "
+                    + $"{(ours is null ? "deleted" : "edited")}, and a correction is a new version (docs/releases.md rule 9). "
+                    + "A branch's new ADRs belong to the next release.";
+            }
+        }
+    }
+}
+
 // The clone, read through git. Every path is read at a commit, never from the
 // working tree, so a retro-cut is judged by what it pins.
 sealed class Repository(string root)
@@ -1213,8 +1536,47 @@ sealed class Repository(string root)
             .Where(parts => parts.Length == 2)
             .Select(parts => (parts[0].Trim(), parts[1].Trim()))];
 
-    public List<CommitInfo> Commits(string range) =>
-        [.. Run("log", "--no-merges", "--format=%x01%H%x02%ae%x02%B", range)
+    public bool IsShallow() => Run("rev-parse", "--is-shallow-repository").Trim() == "true";
+
+    // The blob a path names at a commit, or null when the commit lacks it.
+    public string? Blob(string commit, string path)
+    {
+        (int exit, string output) = Try("rev-parse", "--verify", "--quiet", $"{commit}:{path}");
+        return exit == 0 ? output.Trim() : null;
+    }
+
+    public string? MergeBase(params string[] commits)
+    {
+        (int exit, string output) = Try(["merge-base", .. commits.Length > 2 ? ["--octopus"] : Array.Empty<string>(), .. commits]);
+        return exit == 0 ? output.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim() : null;
+    }
+
+    // Every commit that adds a path: it holds the path and no parent does.
+    // A descriptor added on two branches, both merged, has two.
+    public List<string> Adders(string reference, string path)
+    {
+        List<string> adders = [];
+
+        foreach (string line in Run("rev-list", "--full-history", "--parents", reference, "--", path).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] ids = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (Blob(ids[0], path) is not null && ids.Skip(1).All(parent => Blob(parent, path) is null))
+            {
+                adders.Add(ids[0]);
+            }
+        }
+
+        return adders;
+    }
+
+    public List<string> List(string commit, string directory) =>
+        Try("ls-tree", "--name-only", $"{commit}:{directory}") is (0, string listed)
+            ? [.. listed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
+            : [];
+
+    public List<CommitInfo> Commits(params string[] range) =>
+        [.. Run(["log", "--no-merges", "--format=%x01%H%x02%ae%x02%B", .. range])
             .Split('\u0001', StringSplitOptions.RemoveEmptyEntries)
             .Select(record => record.Split('\u0002'))
             .Where(parts => parts.Length == 3)
@@ -1451,5 +1813,180 @@ static class SbomRewrite
         lines.RemoveRange(start + 1, end - start - 1);
         lines.InsertRange(start + 1, block);
         return (DateLine.Replace(string.Join('\n', lines), "date: " + day), null);
+    }
+}
+
+// One case of --closed-fixtures: how the branch is made from main, and what
+// the check must answer.
+sealed record ClosedCase(string Name, bool SecondTagged, Action<ScratchRepository> Branch, int Exit, string[] Says, string[] NeverSays)
+{
+    private const string Closed = "main holds v0.2.0, so it is closed, tagged or not";
+
+    public static readonly ClosedCase[] All =
+    [
+        // #345's case: main holds v0.2.0 with no tag, and the branch adds an ADR.
+        new("new-adr-while-untagged", false, static scratch => scratch.Branch("topic").Adr("0003").Commit("docs(adr): 0003", "Refs #3"),
+            0, ["0 proposed"], ["v0.2.0.yaml", "not in basis"]),
+        // The fix the old gate asked for: add the ADR to the landed descriptor.
+        new("edit-of-untagged", false, static scratch => scratch.Branch("topic").Adr("0003").AddBasisLine("v0.2.0", "  - adr: \"0003\"").Commit("chore(release): 0003 in v0.2.0", "Refs #3"),
+            1, [Closed, "is never edited"], ["not in basis"]),
+        new("edit-of-tagged", true, static scratch => scratch.Branch("topic").AddBasisLine("v0.2.0", "  - issue: 3").Commit("chore(release): #3 in v0.2.0", "Refs #3"),
+            1, [Closed, "is never edited"], []),
+        new("delete-of-untagged", false, static scratch => scratch.Branch("topic").Delete("releases/v0.2.0.yaml").Commit("chore: drop v0.2.0", "Refs #3"),
+            1, [Closed, "is never deleted"], []),
+        // The next release, proposed after the cut and before it: the boundary
+        // is the descriptor main holds, not a tag.
+        new("next-release-after-cut", true, static scratch => scratch.Branch("next").Adr("0003").Commit("docs(adr): 0003", "Closes #3").Release("v0.3.0", 3, "0003").Commit("release: v0.3.0", "Refs #3"),
+            0, ["1 proposed", "v0.3.0 would be cut at", "after v0.2.0"], ["ADR 0002"]),
+        new("next-release-while-untagged", false, static scratch => scratch.Branch("next").Adr("0003").Commit("docs(adr): 0003", "Closes #3").Release("v0.3.0", 3, "0003").Commit("release: v0.3.0", "Refs #3"),
+            0, ["1 proposed", "after v0.2.0"], ["ADR 0002", "ADR 0001"]),
+        new("next-release-missing-adr", false, static scratch => scratch.Branch("next").Adr("0003").Adr("0004").Commit("docs(adr): 0003 and 0004", "Closes #3").Release("v0.3.0", 3, "0003").Commit("release: v0.3.0", "Refs #3"),
+            1, ["ADR 0004 is first shipped by v0.3.0 and is not in basis"], ["ADR 0002 is first shipped", "ADR 0003 is first shipped"]),
+        new("next-release-reuses-issue", false, static scratch => scratch.Branch("next").Adr("0003").Commit("docs(adr): 0003", "Refs #3").Release("v0.3.0", 2, "0003").Commit("release: v0.3.0", "Refs #2"),
+            1, ["#2 is in v0.2.0's basis already"], []),
+    ];
+}
+
+// A scratch git repository for the fixtures: main carries v0.1.0 (cut, and
+// tagged) and v0.2.0 (landed; tagged or not), with ADRs 0001 and 0002.
+sealed class ScratchRepository
+{
+    private readonly string root;
+    private readonly List<(string Tag, string Commit)> tags = [];
+
+    private ScratchRepository(string root) => this.root = root;
+
+    public static ScratchRepository Create(string root, bool tagSecond)
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        Directory.CreateDirectory(root);
+        ScratchRepository scratch = new(root);
+        scratch.Git("init", "--quiet", "--initial-branch=main");
+        scratch.Write(Repository.FormatVersionPath, "static class FormatVersion { public static FormatVersion Current => new(1); }\n");
+        scratch.Write(IdentityMap.RelativePath, File.ReadAllText(Path.Combine(FindRoot(), IdentityMap.RelativePath)));
+        scratch.Adr("0001").Commit("docs(adr): 0001", "Closes #1");
+        scratch.Release("v0.1.0", 1, "0001").Commit("release: v0.1.0", "Refs #1");
+        scratch.Tag("v0.1.0");
+        scratch.Adr("0002").Commit("docs(adr): 0002", "Closes #2");
+        scratch.Release("v0.2.0", 2, "0002").Commit("release: v0.2.0", "Refs #2");
+
+        if (tagSecond)
+        {
+            scratch.Tag("v0.2.0");
+        }
+
+        return scratch;
+    }
+
+    public ScratchRepository Branch(string name)
+    {
+        Git("checkout", "--quiet", "-b", name);
+        return this;
+    }
+
+    public ScratchRepository Adr(string number)
+    {
+        Write($"docs/adr/{number}-decision-{number}.md", $"# ADR {number}\n\n## Status\n\nAccepted\n\n## Decision\n\nDecision {number}.\n");
+        return this;
+    }
+
+    public ScratchRepository Release(string version, int issue, string adr)
+    {
+        Write($"releases/{version}.yaml",
+            $"format: 1\nversion: {version}\ntitle: Milestone {issue}\ndate: 2026-12-08\nbasis:\n  - issue: {issue}\n  - storage-format: 1\n  - adr: \"{adr}\"\n"
+            + $"accepted-by: mailto:emil@okkels-klein.dk\nsummary: |\n  Milestone {issue}.\n");
+        return this;
+    }
+
+    public ScratchRepository AddBasisLine(string version, string line)
+    {
+        string path = Path.Combine(root, "releases", version + ".yaml");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("basis:\n", $"basis:\n{line}\n", StringComparison.Ordinal));
+        return this;
+    }
+
+    public ScratchRepository Delete(string relative)
+    {
+        File.Delete(Path.Combine(root, relative));
+        return this;
+    }
+
+    public ScratchRepository Commit(string subject, string trailer)
+    {
+        Git("add", "--all");
+        Git("-c", "user.name=Claude (Emil)", "-c", "user.email=claude+emil@okkels-klein.dk", "commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", $"{subject}\n\n{trailer}");
+        return this;
+    }
+
+    public void Tag(string name)
+    {
+        string commit = Git("rev-parse", "HEAD").Trim();
+        tags.Add((name, commit));
+        Git("tag", "--no-sign", name, commit);
+    }
+
+    public void DropNewestTag() => Git("tag", "-d", tags[^1].Tag);
+
+    public void DropTags()
+    {
+        foreach ((string tag, string _) in tags)
+        {
+            Git("tag", "-d", tag);
+        }
+    }
+
+    public void RestoreTags()
+    {
+        foreach ((string tag, string commit) in tags)
+        {
+            Git("tag", "--no-sign", "--force", tag, commit);
+        }
+    }
+
+    private void Write(string relative, string text)
+    {
+        string path = Path.Combine(root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    private string Git(params string[] arguments)
+    {
+        ProcessStartInfo start = new()
+        {
+            FileName = "git",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        foreach (string argument in (string[])["-c", "core.hooksPath=/dev/null", "-c", "tag.gpgSign=false", .. arguments])
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start) ?? throw new GitException("could not start git");
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        return process.ExitCode == 0 ? output : throw new GitException($"git {string.Join(' ', arguments)} failed in {root}: {error.Result.Trim()}");
+    }
+
+    private static string FindRoot()
+    {
+        DirectoryInfo? directory = new(Directory.GetCurrentDirectory());
+
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Varve.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("no Varve.slnx above the current directory");
     }
 }
