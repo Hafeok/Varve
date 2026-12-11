@@ -410,7 +410,7 @@ library. The 2.10 GHz clock of the 3b and 4 sections, not the 2.80 GHz one of
 
 ```bash
 dotnet run -c Release --project tests/Varve.Benchmarks -- --update-export update/
-python tests/Varve.Benchmarks/oxigraph/update.py update/
+python tests/Varve.Benchmarks/oxigraph/update.py update/   # removed 2026-12-11: the harness's `update`, #381
 dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*.UpdateBenchmarks*'
 dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*DeleteInsertWhereBenchmarks*'
 dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*CanonicaliseBenchmarks*'
@@ -524,7 +524,7 @@ dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*FileScanBen
   --warmupCount 3 --iterationCount 10
 dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*BlockReadBenchmarks*'
 dotnet run -c Release --project tests/Varve.Benchmarks -- --update-export update/
-python tests/Varve.Benchmarks/oxigraph/store.py update/store.nq
+python tests/Varve.Benchmarks/oxigraph/store.py update/store.nq   # removed 2026-12-11: the harness's `store`, #381
 dotnet run -c Release --project tests/Varve.Benchmarks -- --soak 60
 ```
 
@@ -1065,7 +1065,7 @@ the four cores in every HTTP row.
 ```bash
 dotnet run -c Release --project tests/Varve.Benchmarks -- --update-export update/
 dotnet run -c Release --project tests/Varve.Benchmarks -- --filter '*UpdateBenchmarks.Varve*'
-python tests/Varve.Benchmarks/oxigraph/update.py update/
+python tests/Varve.Benchmarks/oxigraph/update.py update/   # removed 2026-12-11: the harness's `update`, #381
 dotnet publish src/Varve.Server -c Release -o artifacts/server-aot
 dotnet run -c Release --project tests/Varve.Benchmarks -- --http varve:artifacts/server-aot/Varve.Server
 DOTNET_gcServer=1 DOTNET_GCConserveMemory=0 dotnet run -c Release --project tests/Varve.Benchmarks -- --http varve:artifacts/server-aot/Varve.Server
@@ -2185,6 +2185,15 @@ again for the BSBM mix, the updates and the scans. Nothing else ran during
 the measurements. Each row gives the median and its spread. Read a gap of
 less than about 15% as a tie on this machine.
 
+**The `StoreDataset` rows were measured again on 2026-12-11**, after the
+maintainer's ruling on equality by value (below), on another shared
+container: an Intel Xeon @ 2.10 GHz, 4 cores, 15 GiB, the same kernel; Varve
+on .NET SDK 10.0.405 and runtime 10.0.16 (main's servicing bump, #464), the
+harness built as above. They were measured in one
+sequence, the harness's `update` and `store`, then Varve's same rows, with
+nothing else running. Those tables say so, and a figure from one container
+is never set against one from the other.
+
 **The three sides.**
 
 | | Build | CPU target |
@@ -2262,26 +2271,31 @@ times nothing. Each workload's check holds the following.
 A count alone is checked only where the answer is not a set of rows. A blank
 node is refused, not hashed. No workload answer holds one.
 
-**What is not timed, and why.** The check found one behaviour, and only one:
-the first in `docs/spec/sparql-evaluation.md` §13.4, **"typed literals stored
-by value"**. Oxigraph writes `"0123"^^xsd:integer` back as `"123"` and
-`"112.80"^^xsd:decimal` as `"112.8"`. `expected.json` also carries a
-diagnostic hash: Varve's answer with every `xsd:integer` and `xsd:decimal`
-lexical form made canonical. Oxigraph's answer equals that hash **exactly**
-wherever the check failed. That hash says why the check failed; it never lets
-a run be timed. Under ruling 6 (#381) these are **not timed**:
+**Equal by value, for the `StoreDataset` rows only.** The check found one
+behaviour, and only one: the first in `docs/spec/sparql-evaluation.md` §13.4,
+**"typed literals stored by value"**. Oxigraph writes `"0123"^^xsd:integer`
+back as `"123"` and `"112.80"^^xsd:decimal` as `"112.8"`. `expected.json`
+therefore also carries `sha256ByValue`, Varve's answer with every
+`xsd:integer` and `xsd:decimal` lexical form made canonical, and
+`byValueLiterals`, the number of literals in Varve's answer that this
+changes.
 
-- **BSBM Q10**, cheap offers: the same 10 offers in the same order, with 3
-  prices ending in 0;
-- **every `StoreDataset` workload** whose answer holds an object literal:
-  `INSERT DATA` at both sizes, `DELETE/INSERT WHERE`, the three commit
-  workloads (each durability, and memory), and three of the four scans.
-  `StoreDataset` writes a fifth of its objects as non-canonical integers, on
-  purpose, since they take a dictionary entry in Varve.
+The maintainer ruled on #381 on 2026-12-11 (option (b)):
+- **A `StoreDataset` workload is timed** when Oxigraph's answer equals Varve's
+  exactly, or equals it **by value exactly**: the same count and the same
+  `sha256ByValue`. The harness marks each such row `by value (§13.4)` and
+  prints the number of typed literals Oxigraph answers in canonical form,
+  which the tables below repeat. `StoreDataset` writes a sixth of its objects
+  as non-canonical integers (`"0" + n`), on purpose, since they take a
+  dictionary entry in Varve.
+- **Any other difference still refuses the time.**
+- **A query is never checked this way.** A query answer that differs in its
+  terms is a disagreement, so **BSBM Q10** (cheap offers: the same 10 offers
+  in the same order, 3 prices ending in 0) **is not timed**. The BSBM mix,
+  the CONSTRUCT, RDFC-1.0 and the bulk load keep the exact check.
 
-Whether these rows may be timed as "equal by value", labelled as such, is a
-question for the maintainer, open on #381. Until it is answered they stay
-untimed, and their pyoxigraph rows stay, below and in their own sections.
+This is a second, weaker equality. It is stated, and it is limited to one
+named behaviour on one dataset.
 
 ### Durability
 
@@ -2351,6 +2365,45 @@ loader uses every core and has no memory bound. Varve's dataset takes a
 quarter to two fifths of the bytes on disk. Oxigraph's size varies between
 runs by when RocksDB compacts.
 
+**The `StoreDataset` writes, memory against memory, 2026-12-11.** The
+2.10 GHz container, one sequence (above). `INSERT DATA` parses inside the
+time on both sides. Oxigraph: the harness's median with its interquartile
+range; `INSERT DATA` 10 runs after 2 warm-up, `DELETE/INSERT WHERE` 16 after
+4, each commit workload 5 after 1. Varve: BenchmarkDotNet's median and
+interquartile range. **Every Oxigraph row is equal by value**, and the last
+column says how many typed literals Oxigraph answers in canonical form.
+
+| Workload | Oxigraph (harness), `Store::new()` | Varve, `MemoryStorage` | Oxigraph faster by | Equal by value: literals canonical |
+|---|---:|---:|---:|---:|
+| `INSERT DATA` 10,000 quads | **30.8 ms** (30.2–32.1) | 64.7 ms (63.2–69.9) | 2.10× | 1,666 |
+| `INSERT DATA` 100,000 quads | **382 ms** (377–405) | 511 ms (504–519) | 1.34× | 16,666 |
+| `DELETE/INSERT WHERE` over 1,000,000, 49,020 quads moved | **161 ms** (158–168) | 231 ms (226–236) | 1.44× | 166,666 in the store, 9,804 moved |
+| 100,000 quads in one commit | **128 ms** (128–131) | 208 ms (196–219) | 1.63× | 16,666 |
+| 100 commits of 1,000 | **130 ms** (125–139) | 381 ms (356–389) | 2.93× | 16,666 |
+| 1,000 single-quad commits into 100,000 | **1.56 ms** (1.47–1.89) | 13.5 ms (12.7–15.1) | 8.7× | 16,833 |
+
+**Oxigraph is faster on every one of these writes**, by 1.3× for a large
+`INSERT DATA` to 8.7× for single-quad commits. Of Varve's 511 ms at 100,000,
+parsing is 155 ms (`VarveParseOnly`, 98 MB). This is #35's workload, and #35's
+bar is now the harness's 382 ms. The gap grows as commits get smaller: each
+of Varve's commits goes through the sequencer and appends a log record
+(ADR 0011), and Oxigraph's in-memory store keeps no log, as in the
+concurrent rows above.
+
+**The same commits on disk, 2026-12-11.** These are not like for like and are
+shown for completeness: Varve's files sync every commit, Oxigraph's default
+does not, and the flush is not a sync (Durability, above).
+
+| Workload | Varve's files, synced every commit | Oxigraph, default | Oxigraph, `Store::flush()` after every commit | Equal by value: literals canonical |
+|---|---:|---:|---:|---:|
+| 100,000 quads in one commit | **213 ms** (208–221) | 1,105 ms (1,099–1,118) | 1,416 ms (1,404–1,440) | 16,666 |
+| 100 commits of 1,000 | **500 ms** (469–513) | 1,112 ms (1,084–1,119) | 2,362 ms (2,356–2,418) | 16,666 |
+| 1,000 single-quad commits into 100,000 | 145 ms (135–149) | **9.03 ms** (8.69–9.24) | 7,845 ms (7,837–8,231) | 16,833 |
+
+For single-quad commits, Oxigraph's default is 16× faster than Varve's
+synced files, and its flush after every commit is 54× slower. For the large
+commits, Varve's synced files are faster than either Oxigraph setting.
+
 ### Where Varve is faster
 
 **The BSBM-style mix**, 202,373 triples in memory: Varve's store against
@@ -2394,28 +2447,43 @@ Varve's on every shape. Serialising is inside every side's time.
 Read these as **close to a tie**. Each gap is about the noise of this machine,
 and the harness's twins spread is wide.
 
-**The default graph's scan**, 166,666 quads of `StoreDataset`'s million. This
-is the one scan whose answer holds no non-canonical integer, so it is the one
-the harness times. It reads 3 runs to warm up, then times 10.
+**The scans, 2026-12-11**, over `StoreDataset`'s million quads: on disk
+(Varve's files; Oxigraph's RocksDB loaded by `bulk_loader`, as `store.py`
+loaded it) and in memory. The 2.10 GHz container, one sequence (above).
+Oxigraph reads 3 runs to warm up, then times 10. Varve: BenchmarkDotNet's
+median and interquartile range. Three of the four are equal by value; the
+default graph holds no non-canonical integer and is equal exactly.
 
-| Store | Varve | Oxigraph (harness) | pyoxigraph 0.5.13 |
-|---|---:|---:|---:|
-| memory | **3.90 ms** (3.83–3.91) | 123 ms (119–129) | |
-| on disk (Varve's files; Oxigraph's RocksDB after `bulk_loader`) | **6.30 ms** (6.11–8.60) | 824 ms (796–859) | 943 ms |
+| Scan | Store | Varve | Oxigraph (harness) | Equal |
+|---|---|---:|---:|---|
+| every quad, 1,000,000 | memory | **28.8 ms** (28.2–30.1) | 457 ms (452–464) | by value, 166,666 literals canonical |
+| | on disk | **44.1 ms** (41.5–51.9) | 6,325 ms (6,261–6,718) | |
+| one predicate, 58,824 | memory | **1.85 ms** (1.80–1.86) | 54.3 ms (53.2–55.9) | by value, 9,804 |
+| | on disk | **2.98 ms** (2.88–3.09) | 436 ms (426–456) | |
+| the default graph, 166,666 | memory | **5.13 ms** (5.11–5.27) | 136 ms (130–141) | exactly |
+| | on disk | **8.53 ms** (8.06–9.08) | 1,214 ms (1,188–1,258) | |
+| 10,000 subject lookups, 100,000 | memory | **10.5 ms** (10.0–11.2) | 61.1 ms (58.0–63.1) | by value, 16,666 |
+| | on disk | **35.1 ms** (33.6–36.5) | 905 ms (876–957) | |
+
+On 2026-12-08, on the 2.30 GHz container, the default graph's scan was the
+only scan timed: Varve 3.90 ms in memory and 6.30 ms on files, Oxigraph
+123 ms and 824 ms, pyoxigraph 0.5.13 943 ms on disk.
 
 **The scans are not like for like, and the gap says so.** Varve's benchmark
 counts the cursor's positions over term ids, and decodes no term.
 `quads_for_pattern` decodes every term of every quad, which is most of its
-time. pyoxigraph's figure, which adds a Python object per quad, is within 15%
-of the harness's. Read these rows as what each API costs a caller who
-iterates its scan, not as a comparison of the indexes.
+time. pyoxigraph's figure, which adds a Python object per quad, was within
+15% of the harness's on 2026-12-08. Read these rows as what each API costs a
+caller who iterates its scan, not as a comparison of the indexes.
 
-### Varve's figures for the rows not timed on Oxigraph
+### The `StoreDataset` rows as first measured, 2026-12-08
 
-These are the workloads whose Oxigraph answer differs by value only (above).
-Varve's medians are measured in this same sequence, and pyoxigraph 0.5.13's
-are beside them. pyoxigraph counts its quads and does not compare them, so
-its rows are the history these rows replace, **not a checked comparison**.
+On the 2.30 GHz container, before the ruling, these rows were measured on
+Varve and on pyoxigraph 0.5.13, and not on the harness. The tables of
+2026-12-11 above supersede them. They stay because they are pyoxigraph's
+last figures for these workloads. pyoxigraph counted its quads and did not
+compare them, so these are history, **not a checked comparison**, and they
+are not set against the 2026-12-11 figures.
 
 | Workload | Varve | pyoxigraph 0.5.13 |
 |---|---:|---:|
@@ -2432,21 +2500,19 @@ its rows are the history these rows replace, **not a checked comparison**.
 | scan, one predicate, memory / files | 1.28 ms / 1.94 ms | 306 ms |
 | scan, 10,000 subject lookups, memory / files | 7.98 ms / 28.9 ms | 622 ms |
 
-**`INSERT DATA` and `DELETE/INSERT WHERE` are slower in Varve than in
-pyoxigraph**: by 1.22× at 100,000, 1.43× at 10,000, and 1.54× for the move.
-Of Varve's 410.6 ms at 100,000, parsing is 125.6 ms (`VarveParseOnly`, 98 MB).
-This is #35's workload. The harness's figure for it waits on the ruling above.
+On that container Varve's `INSERT DATA` was 1.22× pyoxigraph's at 100,000
+and 1.43× at 10,000, and its `DELETE/INSERT WHERE` 1.54×.
 
 ### The pyoxigraph scripts
 
-- **`bsbm.py` and `bulk.py` are removed.** The harness times every query they
-  timed and the loader, with the answer checked, except Q10, which ruling 6
-  leaves untimed. Their rows above, from pyoxigraph 0.5.13, are the last
-  they give.
-- **`update.py` and `store.py` stay until the by-value question is ruled.**
-  They are the only Oxigraph figures for `INSERT DATA`, `DELETE/INSERT WHERE`,
-  the commits and three of the scans, and ADR 0027's amendment keeps a
-  pyoxigraph row until the harness replaces it.
+- **`bsbm.py` and `bulk.py` were removed on 2026-12-08.** The harness times
+  every query they timed and the loader, with the answer checked, except
+  Q10, which is a query answer equal by value only. Their rows above, from
+  pyoxigraph 0.5.13, are the last they give.
+- **`update.py` and `store.py` were removed on 2026-12-11.** Under the ruling
+  the harness times every workload they timed, with the answer checked.
+  Their last figures are the 2026-12-08 table above; their commands in the
+  milestone sections are marked removed. git keeps them.
 - **`differential.py` stays.** It times nothing. It records Oxigraph's answers
   to the evaluation suite for `docs/spec/sparql-evaluation.md` §13.4, which is
   where the check above found its one disagreement.
