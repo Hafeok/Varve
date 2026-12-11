@@ -478,3 +478,101 @@ ruling.
   it is still the approval of the descriptor's pull request on its own head;
   the train's head is that head merged onto `main` by a reproducible
   `Landing-only: merge`.
+
+## Amendment, 2026-12-08 — a descriptor main holds is closed
+
+Filed by a cloud session for #358, and accepted by the maintainer on 2026-12-08
+(ADR 0066). Decided by the maintainer on the plan for #358.
+
+**What happened.** `v0.1.0-preview.22`'s descriptor landed on `main` at
+`fac57cf0` on 2026-11-18, and its tag was cut about 20 hours later.
+- **The gate's rule.** `eng/release.cs --check` counted a descriptor as
+  proposed while the clone had no tag for it. It refused an edit only to a
+  tagged descriptor.
+- **What it did to open branches.** Every branch that merged `main` in the gap
+  was told to add its own ADRs to preview.22's basis. #345's session did so,
+  and the gate accepted it. preview.22 was then published without that line,
+  and the edit had to be reverted.
+- **Local runs.** The verdict depended on which tags the clone had fetched.
+
+**The ruling.**
+- **A descriptor that `main`'s tree holds is closed**, whether or not its tag
+  exists yet.
+  - **Proposed** means: in HEAD's `releases/`, and not held by the base. That
+    is the pull request's base, a push to `main`'s `before`, or `origin/main`.
+    Nothing else is proposed.
+  - A branch's new ADRs belong to the next release. The gate never asks for a
+    line to be added to a descriptor `main` holds.
+- **A change to a closed descriptor is refused, and so is its deletion.** The
+  refusal says: `main holds vX, so it is closed, tagged or not; a landed
+  descriptor is never edited, and a correction is a new version`.
+  - Nothing is exempt. `eng/land.cs` writes no descriptor, so no exception is
+    reserved for it.
+  - This replaces the tag-only refusal. The refusal it narrows is `ADR N is
+    first shipped by vX and is not in basis` raised against a closed
+    descriptor, which no longer occurs.
+- **The definition is written once,** in `eng/release.cs`, as `--proposed
+  [--base <ref>] [--release <version>]`.
+  - `--check`, `--sbom`, `ci.yml`'s SBOM step and `publish.yml`'s dry run use
+    it. #333's job will too.
+  - `--release <version>` makes that version count as proposed. It is how
+    `release.yml`'s call of `ci.yml` (a new `version` input) names the release
+    it cuts when a cut is retried by hand and `main` already holds the
+    descriptor.
+  - With no base, `--check` and `--proposed` refuse and say so. They never fall
+    back to tags.
+- **No tag is read when a pull request's descriptors are judged.** A proposed
+  descriptor resolves against the releases the base holds:
+  - **version:** never one the base holds, and after every version it holds,
+    by SemVer precedence;
+  - **previous release:** the newest descriptor the base holds that comes
+    before it;
+  - **ADRs shipped already:** the ADRs at the newest earlier descriptor that
+    pins a `commit:` (a record or a retro-cut), and every later one's `adr:`
+    lines. Each was checked complete when it landed;
+  - **`issue:`:** closed by a trailer reachable from the commit under release,
+    and named by no earlier descriptor. A milestone is released once;
+  - **the range `accepted-by` covers:** from the previous release's
+    `commit:`, else from the merge base of every commit that added its file,
+    to the commit under release. The file can have been added on two branches,
+    both merged; up to three adders were found. The merge base is an ancestor
+    of the cut, so the range never loses a commit the release shipped. It may
+    hold more;
+  - **a record:** pinned to a commit, and older than a release the base holds.
+- **`--plan` still reads tags to find what is pending**: a descriptor on
+  `main` with no tag. That is the cutter's question, not a pull request's.
+  Its basis resolves as above, against what the commit under release holds
+  besides the release itself.
+
+**Verified against `main` on 2026-12-08, with the full history:**
+- **ADRs.** For all 21 descriptors after the two records, the ADRs-shipped set
+  equals the ADRs at the previous tag.
+- **`accepted-by`.** For preview.4 to preview.23, the derived range holds
+  every commit of `previous-tag..tag`. Its extra authors are the same agent
+  under its other address, or `dependabot[bot]`, which is exempt. So the
+  verdict is unchanged for every release. preview.3's boundary is preview.2's
+  record `commit:`, which equals its tag.
+- **Every cut.** `--plan`, run at each of the 21 cuts with that cut's own tag
+  deleted, resolves every basis with no problem.
+
+**How it reads the rulings already in force.** `VersionsAreNeverReused` says
+"after every v* tag" and "a cut descriptor is immutable". Under this ruling a
+version is never one `main` holds, and immutability starts when `main` holds
+the descriptor, before the tag. `BasisResolvesAtTheCommitUnderRelease`'s
+"range" is the one above. Their statements are left as they were accepted.
+Restating them would unaccept them, and that is the maintainer's call.
+
+**The gates this changes:** `release` (`eng/release.cs --check`),
+`eng/release.cs --sbom`, `ci.yml`'s step *The proposed release's SBOM
+digests*, and `publish.yml`'s dry-run plan. The fixtures are
+`tests/fixtures/release-closed/`, run by the `release-closed-fixtures` job of
+`eng/ci.cs`. Each case is judged with every tag, with all but the newest, and
+with none, and gives the same verdict each time.
+
+**Left out.**
+- `eng/api-freeze.cs` keeps a second, tag-based definition of "proposed".
+  That is #431.
+- Cutting the tag in the landing, so that there is no gap at all, is #429.
+
+**The ledger.** The ruling of this block is `ADescriptorMainHoldsIsClosed`,
+accepted by the maintainer on 2026-12-08.
