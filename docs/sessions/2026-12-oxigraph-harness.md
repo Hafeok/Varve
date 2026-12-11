@@ -22,7 +22,10 @@ Developed with AI assistance under human review, by a cloud session that is not 
   - #440, BSBM on disk, part 2;
   - #441, a scheduled report after part 2.
 
+## 2026-12-11: the by-value ruling
+
+The maintainer ruled (b) on #381. A continuing session (record: [2026-12-11-issue-381-equal-by-value.md](../traceability/2026-12-11-issue-381-equal-by-value.md)) merged `main`, gave the harness's check a second equality for the `StoreDataset` rows only, re-measured those rows on both sides on one container, removed `update.py` and `store.py`, and recorded the harness's figure on #35. BSBM Q10 stays untimed.
+
 ## Waiting on the maintainer
 
-- The by-value question on #381: may a row whose answer equals Varve's only with `xsd:integer` and `xsd:decimal` made canonical be timed, if it is labelled? Until it is ruled, BSBM Q10 and the `StoreDataset` rows are not timed on Oxigraph, `update.py` and `store.py` stay, and #35 has no harness figure.
 - Acceptance of the ADR 0027 amendment and its three keys.
