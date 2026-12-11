@@ -18,6 +18,13 @@ on:
         description: The commit under release
         type: string
         required: true
+      version:
+        # #358: the release being cut counts as proposed even when main holds
+        # it already, as it does when a cut is retried by hand.
+        description: The version under release
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -624,15 +631,21 @@ jobs:
       - name: The proposed release's SBOM digests
         # ADR 0102, amended 2026-10-27: a descriptor proposed here names every
         # artefact's SBOM digest, and they are checked now, so that a wrong one
-        # is red on the pull request and not on the tag. Each pending
-        # descriptor (no tag yet) is regenerated at its version and date.
+        # is red on the pull request and not on the tag. Each proposed
+        # descriptor (amended 2026-12-08, #358: one main does not hold, never
+        # judged by a tag) is regenerated at its version and date.
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          for descriptor in releases/v*.yaml; do
+          flags=()
+          if [ -n "$RELEASE_VERSION" ]; then flags+=(--release "$RELEASE_VERSION"); fi
+          proposed=$(dotnet run eng/release.cs -- --proposed "${flags[@]}")
+          for descriptor in $proposed; do
             version=$(basename "$descriptor" .yaml)
-            if git rev-parse -q --verify "refs/tags/$version" > /dev/null; then continue; fi
             if ! grep -q '^sbom:' "$descriptor"; then continue; fi
             created=$(sed -n 's/^date: *//p' "$descriptor")
             binaries=()
