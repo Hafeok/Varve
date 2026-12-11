@@ -589,11 +589,93 @@ internal sealed class Optimiser
                     return Of(graph.Inner, true);
                 case Filter filter:
                     return Of(filter.Inner, named);
+                case PathPattern path:
+                    return Of(path, named);
                 default:
-                    // A closure or a negated property set: nothing to go on.
                     return Large;
             }
         }
+
+        /// <summary>
+        /// §8.3: a closure with a term at one end is estimated by its first
+        /// step from that end, and one with terms at both ends as one row; a
+        /// closure free at both ends, or a negated property set, is unknown.
+        /// </summary>
+        private long Of(PathPattern path, bool named)
+        {
+            bool subject = path.Subject is TermPattern;
+            bool @object = path.Object is TermPattern;
+            if (subject && @object)
+            {
+                return 1;
+            }
+
+            if (!subject && !@object)
+            {
+                return Large;
+            }
+
+            (PropertyPath inner, long zeroLength) = path.Path switch
+            {
+                OneOrMorePath plus => (plus.Inner, 0L),
+                ZeroOrMorePath star => (star.Inner, 1L),
+                ZeroOrOnePath optional => (optional.Inner, 1L),
+                _ => (path.Path, -1L),
+            };
+
+            if (zeroLength < 0)
+            {
+                return Large;
+            }
+
+            PatternTerm end = subject ? path.Subject : path.Object;
+            long step = FirstStep(inner, end, forward: subject, named);
+            return step >= Large ? Large : step + zeroLength;
+        }
+
+        /// <summary>
+        /// The estimate of <paramref name="path"/>'s first step from
+        /// <paramref name="end"/>, walking forward from a subject or backward
+        /// from an object: a link is a triple pattern with the end in place, an
+        /// alternative the sum of its sides, a sequence its first link, an
+        /// inverse the other direction, and anything else unknown.
+        /// </summary>
+        private long FirstStep(PropertyPath path, PatternTerm end, bool forward, bool named)
+        {
+            switch (path)
+            {
+                case PredicatePath link:
+                    {
+                        TermPattern predicate = new(link.Predicate);
+                        TriplePattern triple = forward ? new TriplePattern(end, predicate, _free) : new TriplePattern(_free, predicate, end);
+                        return Of(triple, named);
+                    }
+
+                case InversePath inverse:
+                    return FirstStep(inverse.Inner, end, !forward, named);
+                case SequencePath sequence:
+                    return FirstStep(forward ? sequence.Left : sequence.Right, end, forward, named);
+                case AlternativePath alternative:
+                    {
+                        long left = FirstStep(alternative.Left, end, forward, named);
+                        long right = FirstStep(alternative.Right, end, forward, named);
+                        return left >= Large || right >= Large ? Large : left + right;
+                    }
+
+                case OneOrMorePath plus:
+                    return FirstStep(plus.Inner, end, forward, named);
+                case ZeroOrMorePath or ZeroOrOnePath:
+                    // The zero-length step stays at the end: the next step is
+                    // as wide as the whole inner path's, which a first step
+                    // cannot bound.
+                    return Large;
+                default:
+                    return Large;
+            }
+        }
+
+        /// <summary>The wildcard end of a first step's triple pattern.</summary>
+        private readonly VariablePattern _free = new(new Variable(".step"));
     }
 
     // ------------------------------------------------------------ §8.3

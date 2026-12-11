@@ -72,6 +72,9 @@ static class ReleaseFormat
     // The heading Keep a Changelog uses: the version without its v.
     public static string Bare(string version) => version.StartsWith('v') ? version[1..] : version;
 
+    // A version as a tag and a descriptor's file name spell it.
+    public static string? WithV(string? version) => version is null ? null : version.StartsWith('v') ? version : "v" + version;
+
     // --- reading -----------------------------------------------------------------
 
     public static Descriptor Parse(string path, string text, List<string> problems)
