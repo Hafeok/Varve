@@ -293,4 +293,94 @@ public class NumericTests
         Assert.True(XsdDecimal.TryParse(Encoding.UTF8.GetBytes(text), out XsdDecimal value), text);
         return value;
     }
+
+    // F&O 3.1 §19.1.2.3: a double cast to xs:decimal is "the xs:decimal value,
+    // within the set of xs:decimal values that the implementation is capable
+    // of representing, that is numerically closest to SV. If two values are
+    // equally close, then the one that is closest to zero is chosen." The
+    // expected values are the double's exact value rounded to eighteen
+    // fractional digits, ties toward zero, computed outside .NET (Python's
+    // decimal module, ROUND_HALF_DOWN).
+
+    [Theory]
+    [InlineData(1.23e0, "1.229999999999999982")]
+    [InlineData(0.1e0, "0.100000000000000006")]
+    [InlineData(-0.1e0, "-0.100000000000000006")]
+    [InlineData(1e0, "1")]
+    [InlineData(0.5e0, "0.5")]
+    [InlineData(1e20, "100000000000000000000")]
+    public void a_double_becomes_the_nearest_decimal(double value, string canonical)
+    {
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(value), out XsdDecimal result));
+        Assert.Equal(canonical, result.ToString());
+    }
+
+    // A double that is an odd multiple of 2^-19 has exactly nineteen
+    // fractional digits, the last a 5: a tie at the eighteenth. Toward zero,
+    // not to even: 3 x 2^-19 is 0.0000057220458984375, and to even would give
+    // ...438.
+    [Theory]
+    [InlineData(1.9073486328125e-6, "0.000001907348632812")]
+    [InlineData(5.7220458984375e-6, "0.000005722045898437")]
+    [InlineData(-5.7220458984375e-6, "-0.000005722045898437")]
+    [InlineData(1.0000057220458984375, "1.000005722045898437")]
+    public void a_tie_goes_toward_zero(double value, string canonical)
+    {
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(value), out XsdDecimal result));
+        Assert.Equal(canonical, result.ToString());
+    }
+
+    [Fact]
+    public void the_largest_doubles_that_fit_convert_exactly_and_the_next_are_too_large()
+    {
+        // The largest double not above XsdDecimal.MaxValue
+        // (170141183460469231731.687...): doubles there are 2^15 apart.
+        double largest = 170141183460469211136d;
+
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(largest), out XsdDecimal top));
+        Assert.Equal("170141183460469211136", top.ToString());
+        Assert.False(XsdDecimal.TryFromDouble(new XsdDouble(Math.BitIncrement(largest)), out _));
+
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(-largest), out XsdDecimal bottom));
+        Assert.Equal("-170141183460469211136", bottom.ToString());
+        Assert.False(XsdDecimal.TryFromDouble(new XsdDouble(-Math.BitIncrement(largest)), out _));
+
+        Assert.False(XsdDecimal.TryFromDouble(new XsdDouble(double.MaxValue), out _));
+        Assert.False(XsdDecimal.TryFromDouble(new XsdDouble(double.MinValue), out _));
+    }
+
+    [Fact]
+    public void the_smallest_doubles_round_to_zero_or_to_one_unit_of_the_eighteenth_digit()
+    {
+        // The smallest subnormal, either sign, and negative zero are zero.
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(double.Epsilon), out XsdDecimal tiny));
+        Assert.Equal("0", tiny.ToString());
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(-double.Epsilon), out XsdDecimal negativeTiny));
+        Assert.Equal("0", negativeTiny.ToString());
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(-0.0), out XsdDecimal negativeZero));
+        Assert.Equal("0", negativeZero.ToString());
+
+        // The double nearest 5e-19 is just above it, so it rounds up to 1e-18;
+        // the double below it rounds to zero.
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(5e-19), out XsdDecimal half));
+        Assert.Equal("0.000000000000000001", half.ToString());
+        Assert.True(XsdDecimal.TryFromDouble(new XsdDouble(Math.BitDecrement(5e-19)), out XsdDecimal belowHalf));
+        Assert.Equal("0", belowHalf.ToString());
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void nan_and_the_infinities_have_no_decimal(double value)
+    {
+        Assert.False(XsdDecimal.TryFromDouble(new XsdDouble(value), out _));
+    }
+
+    [Fact]
+    public void the_runtimes_print_the_same_decimals()
+    {
+        // The line the AOT smoke and the browser app check too.
+        Assert.Equal(Varve.AotSmoke.DecimalFromDoubleSmoke.Expected, Varve.AotSmoke.DecimalFromDoubleSmoke.Run());
+    }
 }
