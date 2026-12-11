@@ -552,9 +552,29 @@ A chain of `Join` nodes whose every operand is a `Bgp`, a `PathPattern`, a
 `Values`, or a `Graph` or `Filter` over one of those, is flattened and rebuilt
 left-deep in the order §8.2's rule gives its operands, sharing meaning a
 certainly bound variable (§8.1), and the estimate of an operand being its
-smallest pattern's (a `Values`, its row count; a closure or negated property
-set, unknown). Join is associative and commutative over multisets (§18.5), so
-the answer is the same. A chain with any other operand — a `LeftJoin`,
+smallest pattern's (a `Values`, its row count). Join is associative and
+commutative over multisets (§18.5), so the answer is the same.
+
+A `PathPattern` — after §5.1, a closure or a negated property set — is
+estimated by where it can start (#450):
+
+- with terms written at both ends, one row;
+- with a term at one end, a `+`, `*` or `?` closure is its **first step**
+  from that end, plus one for the zero-length step of `*` and `?`. The first
+  step of a link is the triple pattern with the term in place and the other
+  end free; of an inverse, the same in the other direction; of a sequence,
+  its first link from that end; of an alternative, the sum of its sides; of a
+  nested `+`, its inner path's; of anything else, unknown;
+- free at both ends, or a negated property set, unknown.
+
+The first step is a floor, not a count: a closure reaches at least what its
+first step reaches. It is the right order nonetheless, because the closure
+from a term is bounded by what that term reaches, while the pattern it
+competes with (`?x a :Room`) is bounded by the dataset. Estimated as unknown,
+the closure went last, and ran once per row of the other pattern with both
+ends bound — 150,000 traversals where one was needed. The floor misorders a closure whose
+first step is small and whose reach is large (#461). The rule is ADR 0048's,
+as amended on 2026-12-09. A chain with any other operand — a `LeftJoin`,
 `Minus`, `Extend`, sub-`SELECT`, `Group` or `Service` — is left as written.
 
 ### 8.4 Constant folding
