@@ -423,3 +423,32 @@ fallback are held below half, so the probes are what it tests.
   the pattern rewriting per BGP. `VARVE0003` checks the merge's `Match`, which runs per
   quad.
 - **Open questions owned.** None.
+
+## Amendment, 2026-12-11 — a literal used as a class is a shape of its own
+
+Filed by the #426 fix, unaccepted (ADR 0066). It adds no ledger key: it is a
+shape under `OneAssertedPremisePerEntailment`, and its table is not folded,
+as `BranchesPrunedAtRewrite` already says of the literal family's.
+
+Point 3 says the derived triples of an asserted triple are exactly its
+shape's. That failed for one asserted triple: a type-like triple whose class
+is a literal `L` of a recognised datatype `D`, where Σ puts `D` under
+`rdfs:Datatype` (#426, found by the point 9 property with seed
+`2NMPrvmQuew4`). GrdfD1 types `L` as `D`, so `L` is an `rdfs:Datatype`, rdfs13
+makes `L` a sub-class of `rdfs:Literal`, and rdfs9 types the subject
+`rdfs:Literal`. Neither the generic class shape (its class an IRI) nor the
+literal shape (its predicate generic) derives that, and point 2's probes do
+not see it: the typing of `L` is never asserted, so no `?s rdf:type <meta>`
+probe reads it.
+
+- **One more shape: a literal class.** A type-like triple whose class is a
+  literal of datatype `D`, with the predicate and `D` as its parameters. It
+  is compiled for each `D` that Σ puts under `rdfs:Datatype` or
+  `rdfs:ContainerMembershipProperty`, so it adds no branch to a schema that
+  does neither. Its condition is the literal family's: the class is a literal
+  whose datatype is `D`, and under D, by point 7, one whose value is in `D`.
+- **Not a wider probe.** Reading the literals used as classes would scan every
+  type-like triple of the data, which point 2 keeps the probes from.
+- **What else changes.** The tables only; the spec (`sparql-evaluation.md`)
+  names no shapes. The point 9 property covers the shape, and fixed cases in
+  each scope under RDFS and D pin it.
