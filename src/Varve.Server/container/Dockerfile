@@ -24,7 +24,7 @@
 # point 5), the tag kept for the reader and for Dependabot, which proposes a
 # new digest when the tag moves. The chiseled base's digest is also what
 # publish.yml scans for the image SBOM's OS packages (ADR 0225 point 5).
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:29940fa004965aebb98cf9629ecc139be9115c9469601111ed0a7830cb61b3d0 AS layout
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:b1a0b1e8116082810ca5962a25a5fbbbc5c1254562305454f6747122dbf25545 AS layout
 RUN mkdir -p /var/lib/varve && chown 1654:1654 /var/lib/varve
 
 # The Web UI's bundle (ADR 0245 point 1), its modes set here by GNU chmod:
@@ -35,7 +35,7 @@ RUN mkdir -p /var/lib/varve && chown 1654:1654 /var/lib/varve
 COPY webui /webui
 RUN chmod -R u=rwX,go=rX /webui && chown -R 0:0 /webui
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled@sha256:94c2820a626d5a8876513635b853b2321eed41db1113aeb561b17abba8541ef6
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled@sha256:2a1a9082e490c69c4b0700970a78f1a1435eedaa3671fb2046b788046690485a
 
 # Varve.Server on Linux and macOS, Varve.Server.exe on Windows; here Linux.
 ARG BINARY=Varve.Server
