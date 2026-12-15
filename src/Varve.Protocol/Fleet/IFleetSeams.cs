@@ -113,6 +113,25 @@ public interface IManagementPlane
     IReadOnlyList<RdfTerm>? CheckBindings(Declarations proposed) => null;
 
     /// <summary>
+    /// Takes the run of <paramref name="dataset"/>'s event declarations move
+    /// on this instance, waiting for a run in progress (ADR 0167, amended for
+    /// #254): one run at a time, so a request's answer is about its own run.
+    /// Disposing the result ends the run. By default every run proceeds at
+    /// once.
+    /// </summary>
+    ValueTask<System.IDisposable> EnterMoveAsync(DatasetName dataset, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<System.IDisposable>(new EveryMoveRun());
+
+    /// <summary>
+    /// Takes the run of <paramref name="dataset"/>'s event declarations move
+    /// on this instance if none is in progress, without waiting: null when
+    /// one is. The interval loop's resume takes it so, and leaves a move to
+    /// the run that holds it (ADR 0167, amended for #254). By default every
+    /// run proceeds at once.
+    /// </summary>
+    System.IDisposable? TryEnterMove(DatasetName dataset) => new EveryMoveRun();
+
+    /// <summary>
     /// The shipping targets of <paramref name="proposed"/> whose provider the
     /// compatibility page compiled into this build does not list as verified
     /// (ADR 0184 decision 9). An apply is never refused for one: its answer
@@ -179,4 +198,12 @@ public interface IManagementPlane
     /// object store. None by default.
     /// </summary>
     ValueTask<PromotionAnswer?> PromoteAsync(DatasetName dataset, PromotionAsk ask, CancellationToken cancellationToken) => default;
+}
+
+/// <summary>The run of a move on a host that does not keep moves one at a time: ending it releases nothing.</summary>
+internal sealed class EveryMoveRun : System.IDisposable
+{
+    public void Dispose()
+    {
+    }
 }
