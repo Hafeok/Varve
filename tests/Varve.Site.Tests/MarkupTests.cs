@@ -77,7 +77,7 @@ public class MarkupTests
     public void the_bar_is_the_site_maps_sections_in_order_so_a_new_section_needs_no_change_to_the_frame()
     {
         SiteMap map = SiteMap.Of(new Repository(Paths.Root));
-        Assert.Equal(["Operator guide", "Specifications", "Decisions", "Problems", "API"], map.Bar().Select(s => s.Bar));
+        Assert.Equal(["Learning track", "Operator guide", "Specifications", "Decisions", "Problems", "API"], map.Bar().Select(s => s.Bar));
     }
 
     [Fact]

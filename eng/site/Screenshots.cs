@@ -28,6 +28,7 @@ internal static class Screenshots
         ("05-problem-type", "problems/as-of-distance-exceeded.html"),
         ("06-operator-page-tables", "operator/configure.html"),
         ("07-api-reference", "api/Varve.Rdf.html"),
+        ("08-learning-track-chapter", "learning/03-schema-without-migrations.html"),
     ];
 
     /// <summary>A page taller than this is shot to the viewport only: what is under review on the ADR index or a long ADR is its frame.</summary>

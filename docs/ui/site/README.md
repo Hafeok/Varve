@@ -19,7 +19,7 @@ All three stylesheets are served from the site's own origin. The CSP (`style-src
 
 ```
 +-----------------------------------------------------------------------+
-| [mark] Varve | Documentation   Operator guide  Specifications  ...  GitHub |  bar: 52px, sticky
+| [mark] Varve | Documentation   Learning track  Operator guide  ...  GitHub |  bar: 52px, sticky
 +--------------+----------------------------------------+---------------+
 | SECTION      |  Documentation / Section                | ON THIS PAGE  |
 | Overview     |  EYEBROW                                | h2            |
@@ -35,7 +35,7 @@ All three stylesheets are served from the site's own origin. The CSP (`style-src
 
 - **Bar.**
   - On the left: the core mark at 24px, "Varve", a hairline, then "Documentation".
-  - Then the five sections a reader starts from: Operator guide, Specifications, Decisions, Problems, API. The current section is marked with `aria-current` and a 2px `accent` underline.
+  - Then the six sections a reader starts from: Learning track, Operator guide, Specifications, Decisions, Problems, API. The learning track comes first: it is where a reader new to RDF starts (the maintainer's answer on #369, 2026-12-08). The current section is marked with `aria-current` and a 2px `accent` underline.
   - On the right: the GitHub link.
   - Decision sets, Rules, Formats and Vocabulary are reached from the home page and from links in the text, not from the bar.
 - **Page list** (`nav.vd-pages`): the current section's pages, on `ground`. The current page is drawn with `layer` and `layer-ink`, the selected-row treatment from the console.
@@ -55,7 +55,7 @@ All three stylesheets are served from the site's own origin. The CSP (`style-src
 - **Below 860px:**
   - one column;
   - the page list moves below the article, and a "Pages in this section" link in the breadcrumbs jumps to it;
-  - the bar becomes two rows that scroll away with the page: the brand, then the five sections, wrapped. Every section stays visible down to 320px, with no menu button.
+  - the bar becomes two rows that scroll away with the page: the brand, then the six sections, wrapped. Every section stays visible down to 320px, with no menu button.
 - There is no menu button and no script.
 
 ## Page heads
