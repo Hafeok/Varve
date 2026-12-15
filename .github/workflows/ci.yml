@@ -91,7 +91,10 @@ jobs:
           # Called for a release, the jobs that judge a range rather than a
           # tree are skipped: the range under release landed through them
           # already, and its base is not this event's (ADR 0102).
-          runCmd: dotnet run eng/ci.cs ${{ inputs.ref && '-- --skip issue-refs --skip dco --skip model-names --skip release-pending --skip release' || '' }}
+          # release-sbom is skipped always (#333): the devcontainer has no
+          # Syft, and the build job's step "The proposed release's SBOM
+          # digests" runs the same script with it.
+          runCmd: dotnet run eng/ci.cs -- --skip release-sbom ${{ inputs.ref && '--skip issue-refs --skip dco --skip model-names --skip release-pending --skip release' || '' }}
 
   # ADR 0102: a change that closes a milestone issue carries the release
   # descriptor whose basis names it. Also a job in eng/ci.cs; a job of its own
@@ -633,7 +636,10 @@ jobs:
         # artefact's SBOM digest, and they are checked now, so that a wrong one
         # is red on the pull request and not on the tag. Each proposed
         # descriptor (amended 2026-12-08, #358: one main does not hold, never
-        # judged by a tag) is regenerated at its version and date.
+        # judged by a tag) is regenerated at its version and date, and the
+        # image's SBOM must carry the Web UI bundle's packages (ADR 0245).
+        # eng/release-sbom.cs is the one definition; eng/ci.cs's release-sbom
+        # job runs it against the merge with main (#333).
         if: runner.os == 'Linux'
         shell: bash
         env:
@@ -643,30 +649,7 @@ jobs:
           set -euo pipefail
           flags=()
           if [ -n "$RELEASE_VERSION" ]; then flags+=(--release "$RELEASE_VERSION"); fi
-          proposed=$(dotnet run eng/release.cs -- --proposed "${flags[@]}")
-          for descriptor in $proposed; do
-            version=$(basename "$descriptor" .yaml)
-            if ! grep -q '^sbom:' "$descriptor"; then continue; fi
-            created=$(sed -n 's/^date: *//p' "$descriptor")
-            binaries=()
-            for rid in $(sed -n 's:.*<VarveNativeRuntimeIdentifiers>\(.*\)</VarveNativeRuntimeIdentifiers>.*:\1:p' Directory.Build.props | tr ';' ' '); do
-              binaries+=(--binary "$rid")
-            done
-            dotnet run eng/sbom.cs -- --version "${version#v}" --created "$created" \
-              --out "$RUNNER_TEMP/sbom-$version" --syft "${{ steps.syft.outputs.cmd }}" "${binaries[@]}" --descriptor "$descriptor"
-            # The image carries the Web UI's bundle (ADR 0245): every package
-            # of the zip's SBOM, the workload's packs among them, is in the
-            # image's too.
-            out="$RUNNER_TEMP/sbom-$version"
-            missing=$(comm -23 \
-              <(jq -r '.packages[] | "\(.name) \(.versionInfo)"' "$out"/asset/varve-webui-*.zip.spdx.json | sort -u) \
-              <(jq -r '.packages[] | select(.SPDXID | startswith("SPDXRef-webui-")) | "\(.name) \(.versionInfo)"' "$out/image/varve.spdx.json" | sort -u))
-            if [ -n "$missing" ]; then
-              echo "::error::the image's SBOM lacks the Web UI bundle's packages:"
-              echo "$missing"
-              exit 1
-            fi
-          done
+          dotnet run eng/release-sbom.cs -- --syft "${{ steps.syft.outputs.cmd }}" "${flags[@]}"
 
       - name: A descriptor's digests rewritten on a later day
         # #248, docs/releases.md rule 3 (amended 2026-11-10): eng/release.cs
