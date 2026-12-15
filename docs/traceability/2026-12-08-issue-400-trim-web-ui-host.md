@@ -13,7 +13,7 @@
 | **Model** | `claude-opus-5-5`, configured and last served, from the session's own metadata |
 | **Session identifier** | `session_01NbWSYS7eRQ5L1FqaVeKrJy` |
 | **Branch** | `claude/trim-web-ui-host-400`, from `main` at 953331a |
-| **ADRs** | [0200](../adr/0200-varve-webui-a-blazor-webassembly-host.md) (amended 2026-12-08, filed unaccepted); [0205](../adr/0205-the-web-uis-size-budget-and-no-aot.md) (budget unchanged) |
+| **ADRs** | [0200](../adr/0200-varve-webui-a-blazor-webassembly-host.md) (amended 2026-12-08, filed unaccepted and accepted 2026-12-15); [0205](../adr/0205-the-web-uis-size-budget-and-no-aot.md) (budget unchanged) |
 
 ## The prompt
 

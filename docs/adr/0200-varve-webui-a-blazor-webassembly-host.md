@@ -216,7 +216,7 @@ register. The ruling is `HostAboveItsPrivateAssemblies`.
 
 ## Amendment, 2026-12-08 — the host is trimmed too, to its roots
 
-Filed by the session for [#400](https://github.com/Hafeok/Varve/issues/400), unaccepted (ADR 0066). Ruled by the maintainer on #427 (2026-12-08, question C): #400 goes first, as a pull request of its own on .NET 10.
+Filed by the session for [#400](https://github.com/Hafeok/Varve/issues/400), unaccepted (ADR 0066), and accepted by the maintainer on 2026-12-15. Ruled by the maintainer on #427 (2026-12-08, question C): #400 goes first, as a pull request of its own on .NET 10.
 
 Point 4 said the app's assembly is kept whole. Blazor's partial mode copies
 it instead of linking it, so nothing in it was removed. The host carried the

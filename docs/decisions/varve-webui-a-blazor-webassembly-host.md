@@ -41,6 +41,8 @@ decisions:
     accepted-at: 2026-11-24T00:00:00Z
   - key: TheHostIsTrimmedToItsRoots
     statement: "The Web UI's host assembly is trimmed too, in Blazor's partial mode, with only Varve.WebUi.Pages and Varve.WebUi.App rooted, because Blazor reaches them by reflection; the decision ledger is not rooted"
+    accepted-by: mailto:emil@okkels-klein.dk
+    accepted-at: 2026-12-15T00:00:00Z
 ---
 
 The rulings of [ADR 0200](../adr/0200-varve-webui-a-blazor-webassembly-host.md), one line each.
