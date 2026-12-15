@@ -295,7 +295,7 @@ internal sealed class PatternRewriting
         {
             Family.ContainerMembershipPredicate => 1,
             Family.ContainerMembershipSubject => 0,
-            Family.ContainerMembershipObject or Family.ContainerMembershipClass or Family.LiteralObject => 2,
+            Family.ContainerMembershipObject or Family.ContainerMembershipClass or Family.LiteralObject or Family.LiteralClass => 2,
             _ => -1,
         };
 
@@ -304,7 +304,7 @@ internal sealed class PatternRewriting
             return null;
         }
 
-        return family == Family.LiteralObject ? term.Kind == RdfTermKind.Literal : Vocabulary.IsContainerMembership(term);
+        return IsLiteralFamily(family) ? term.Kind == RdfTermKind.Literal : Vocabulary.IsContainerMembership(term);
     }
 
     private static bool ByValue(RuleSet rules) => rules.ByValue;
@@ -337,10 +337,10 @@ internal sealed class PatternRewriting
 
         // A table of one row is its constants: put into the asserted triple
         // and the outputs, so that two branches that differ in nothing else
-        // are one, and a condition on them is decided. The literal family's
+        // are one, and a condition on them is decided. A literal family's
         // table is a join on the datatype it binds, and stays.
         bool folded = false;
-        if (pruning == Pruning.On && rows.Count == 1 && branch.Family != Family.LiteralObject)
+        if (pruning == Pruning.On && rows.Count == 1 && !IsLiteralFamily(branch.Family))
         {
             PatternTerm[] constants = (PatternTerm[])asserted.Clone();
             for (int r = 0; r < 3; r++)
@@ -390,7 +390,7 @@ internal sealed class PatternRewriting
             }
         }
 
-        bool literalByValue = byValue && branch.Family == Family.LiteralObject;
+        bool literalByValue = byValue && IsLiteralFamily(branch.Family);
         QueryPattern? core = literalByValue ? new Bgp(AlgebraList.Of(new TriplePattern(asserted[0], asserted[1], asserted[2]))) : Asserted(branch.Family, asserted, pruning == Pruning.On && Decided(branch.Family, asserted) == true);
 
         // A fact read off the predicate alone, or off a type-like triple's
@@ -401,13 +401,13 @@ internal sealed class PatternRewriting
             core = Restrict(branch.Family, asserted, seeked);
         }
 
-        // Under D the literal family's parameter is a datatype the literal's
-        // value is in, tested once the table has bound it.
+        // Under D a literal family's datatype parameter is a datatype the
+        // literal's value is in, tested once the table has bound it.
         Expression? late = literalByValue
             ? new BinaryExpression(
                 BinaryOperator.And,
                 new FunctionCall(BuiltInFunction.IsLiteral, AlgebraList.Of(Term(asserted[2]))),
-                new CustomFunctionCall(LiteralValues.HasValueTypeIri, AlgebraList.Of<Expression>(Term(asserted[2]), new VariableExpression(column[0]))))
+                new CustomFunctionCall(LiteralValues.HasValueTypeIri, AlgebraList.Of<Expression>(Term(asserted[2]), new VariableExpression(column[DatatypeColumn(branch.Family)]))))
             : null;
         QueryPattern table = new Values(
             AlgebraList.From(column),
@@ -473,13 +473,13 @@ internal sealed class PatternRewriting
         return family switch
         {
             Family.Schema => null,
-            Family.LiteralObject when met => new Extend(bgp, new Variable(Prefix + "c0"), new FunctionCall(BuiltInFunction.Datatype, AlgebraList.Of(Term(asserted[2])))),
+            Family.LiteralObject or Family.LiteralClass when met => new Extend(bgp, DatatypeVariable(family), new FunctionCall(BuiltInFunction.Datatype, AlgebraList.Of(Term(asserted[2])))),
             _ when met => bgp,
             Family.ContainerMembershipPredicate => Condition(bgp, IsContainerMembership(asserted[1])),
             Family.ContainerMembershipSubject => Condition(bgp, IsContainerMembership(asserted[0])),
             Family.ContainerMembershipObject => Condition(bgp, IsContainerMembership(asserted[2])),
             Family.ContainerMembershipClass => Condition(bgp, IsContainerMembership(asserted[2])),
-            Family.LiteralObject => LiteralCondition(bgp, asserted[2]),
+            Family.LiteralObject or Family.LiteralClass => LiteralCondition(bgp, asserted[2], DatatypeVariable(family)),
             _ => bgp,
         };
     }
@@ -555,13 +555,22 @@ internal sealed class PatternRewriting
         _ => inner,
     };
 
-    // The literal family's table joins on the object's datatype.
-    private static Extend LiteralCondition(Bgp bgp, PatternTerm @object)
+    // A literal family's table joins on the object's datatype.
+    private static Extend LiteralCondition(Bgp bgp, PatternTerm @object, Variable datatype)
     {
         Expression value = Term(@object);
         QueryPattern literal = new Filter(new FunctionCall(BuiltInFunction.IsLiteral, AlgebraList.Of(value)), bgp);
-        return new Extend(literal, new Variable(Prefix + "c0"), new FunctionCall(BuiltInFunction.Datatype, AlgebraList.Of(value)));
+        return new Extend(literal, datatype, new FunctionCall(BuiltInFunction.Datatype, AlgebraList.Of(value)));
     }
+
+    // The families whose condition is a literal object of the datatype their table binds.
+    private static bool IsLiteralFamily(Family family) => family is Family.LiteralObject or Family.LiteralClass;
+
+    // The column of a literal family's datatype parameter: after the type-like predicate, for a literal class.
+    private static int DatatypeColumn(Family family) => family == Family.LiteralClass ? 1 : 0;
+
+    private static Variable DatatypeVariable(Family family) =>
+        new(Prefix + "c" + DatatypeColumn(family).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private static Filter Condition(Bgp bgp, Expression condition) => new Filter(condition, bgp);
 
@@ -603,6 +612,7 @@ internal sealed class PatternRewriting
         Family.KnownClass => [null, 0, 1],
         Family.AnyClass => [null, 0, null],
         Family.ContainerMembershipClass => [null, 0, null],
+        Family.LiteralClass => [null, 0, null],
         _ => [null, null, null],
     };
 

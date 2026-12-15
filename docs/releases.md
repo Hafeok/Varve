@@ -166,7 +166,12 @@ takes them for numbers.
       - `eng/release.cs` requires format 2 at a commit that carries
         `eng/sbom.cs`, with a line for every packable project and the image;
       - `ci.yml` regenerates the SBOMs on the pull request and fails a digest
-        that differs;
+        that differs. It runs `eng/release-sbom.cs`, which is also
+        `eng/ci.cs`'s `release-sbom` job. Locally, that job checks the
+        descriptor against the merge with `main`, as the pull request's CI
+        will, and refuses on a conflict (#333). Without Syft it fails, unless
+        it is given `--skip-image`; then it checks every line but the image's
+        and says so. `--skip-image` is refused in CI;
       - `publish.yml` does the same at the tag, before anything is pushed.
 
     A format-1 descriptor stays valid as it was cut (rule 9).

@@ -10,6 +10,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The decimal cast the AOT smoke and the browser app run too (#439):
+         all three must print the same line. -->
+    <Compile Include="../Varve.AotSmoke/DecimalFromDouble.cs" Link="DecimalFromDouble.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="CsCheck" />

@@ -48,6 +48,14 @@ internal enum Family : byte
 
     /// <summary>A type-like triple whose class is <c>rdf:_n</c>, which meets its own axioms; the predicate is the parameter.</summary>
     ContainerMembershipClass,
+
+    /// <summary>
+    /// A type-like triple whose class is a literal of a recognised datatype
+    /// that Σ makes a meta class, so that rdfs13 or rdfs12 gives the literal a
+    /// schema triple no probe reads (#426); the predicate and the datatype are
+    /// the parameters.
+    /// </summary>
+    LiteralClass,
 }
 
 /// <summary>Where a branch's output position comes from: a role of the asserted triple, or a column of its table.</summary>
@@ -134,6 +142,25 @@ internal static class Shapes
         foreach (RdfTerm datatype in schema.Rules.Recognised)
         {
             Collect(schema, grouped, Family.LiteralObject, [datatype], new Triple(RoleSubject, RolePredicate, LiteralOf(datatype)), RolePredicate, LiteralOf(datatype));
+        }
+
+        // A literal used as a class is typed by GrdfD1, never by an asserted
+        // triple: where Σ puts its datatype under rdfs:Datatype or
+        // rdfs:ContainerMembershipProperty, its instances gain what rdfs13 or
+        // rdfs12 derives of it, which neither the class shape nor the literal
+        // shape reaches alone (#426).
+        HashSet<RdfTerm> meta = new(schema.MetaClasses(), RdfTerm.Comparer);
+        foreach (RdfTerm datatype in schema.Rules.Recognised)
+        {
+            if (!meta.Contains(datatype))
+            {
+                continue;
+            }
+
+            foreach (RdfTerm type in schema.TypeLike)
+            {
+                Collect(schema, grouped, Family.LiteralClass, [type, datatype], new Triple(RoleSubject, type, LiteralOf(datatype)), type, LiteralOf(datatype));
+            }
         }
 
         // rdf:_n: its own axioms, as a predicate and as a term.

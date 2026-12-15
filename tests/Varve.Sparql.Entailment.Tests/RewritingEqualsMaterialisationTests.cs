@@ -117,6 +117,49 @@ public class RewritingEqualsMaterialisationTests
             .Sample((tbox, data, named, bgp) => Same(tbox, data, named, bgp, EntailmentRegime.Rdfs, Scope.NamedVariable), iter: Iterations);
 
     /// <summary>
+    /// #426: a literal used as a class, of a datatype the TBox puts under
+    /// <c>rdfs:Datatype</c>. GrdfD1 types it, rdfs13 makes it a sub-class of
+    /// <c>rdfs:Literal</c> and rdfs9 types its instance, from one asserted
+    /// triple no probe of the schema reads. In each scope, under RDFS and D.
+    /// </summary>
+    [Theory]
+    [InlineData(EntailmentRegime.Rdfs, Scope.Default)]
+    [InlineData(EntailmentRegime.Rdfs, Scope.NamedConstant)]
+    [InlineData(EntailmentRegime.Rdfs, Scope.NamedVariable)]
+    [InlineData(EntailmentRegime.D, Scope.Default)]
+    [InlineData(EntailmentRegime.D, Scope.NamedConstant)]
+    [InlineData(EntailmentRegime.D, Scope.NamedVariable)]
+    public void A_literal_class_of_a_datatype_under_rdfs_Datatype_is_a_sub_class_of_rdfs_Literal(EntailmentRegime regime, Scope scope)
+    {
+        (RdfTerm, RdfTerm, RdfTerm)[] tbox = [(Vocab[14], Vocab[1], Vocab[10])];
+        (RdfTerm, RdfTerm, RdfTerm)[] data = [(Named("b"), Vocab[0], Literals[0])];
+        Same(tbox, scope == Scope.Default ? data : [], scope == Scope.Default ? [] : data, AllOf, regime, scope);
+    }
+
+    /// <summary>
+    /// #426 under D, by value: <c>"1"^^xsd:int</c> is an <c>xsd:decimal</c>,
+    /// which the TBox puts under <c>rdfs:Datatype</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(Scope.Default)]
+    [InlineData(Scope.NamedConstant)]
+    [InlineData(Scope.NamedVariable)]
+    public void A_literal_class_is_typed_by_value_under_D(Scope scope)
+    {
+        (RdfTerm, RdfTerm, RdfTerm)[] tbox = [(IriOf("http://www.w3.org/2001/XMLSchema#decimal"), Vocab[1], Vocab[10])];
+        (RdfTerm, RdfTerm, RdfTerm)[] data = [(Named("b"), Vocab[0], Literals[4])];
+        Same(tbox, scope == Scope.Default ? data : [], scope == Scope.Default ? [] : data, AllOf, EntailmentRegime.D, scope);
+    }
+
+    /// <summary>The seed #426 was found with, in <c>pipeline (devcontainer)</c> on 2026-12-08.</summary>
+    [Fact]
+    public void The_seed_of_issue_426_passes() =>
+        Gen.Select(Graph, Graph, Graph, Bgp)
+            .Sample((tbox, data, named, bgp) => Same(tbox, data, named, bgp, EntailmentRegime.Rdfs, Scope.NamedVariable), iter: 1, seed: "2NMPrvmQuew4");
+
+    private static readonly Slot[][] AllOf = [[new Slot("y", null, null), new Slot("z", null, null), new Slot("x", null, null)]];
+
+    /// <summary>
     /// ADR 0193 point 3's pruning: a branch decided false on its constants,
     /// or the same as one before it once a one-row table is folded in, is
     /// dropped, and no answer changes. The rewriting with every branch kept
@@ -371,7 +414,7 @@ public class RewritingEqualsMaterialisationTests
             + "\nmissing:\n  " + string.Join("\n  ", Minus(expected, actual)) + "\nextra:\n  " + string.Join("\n  ", Minus(actual, expected)));
     }
 
-    private enum Scope
+    public enum Scope
     {
         Default,
         NamedConstant,

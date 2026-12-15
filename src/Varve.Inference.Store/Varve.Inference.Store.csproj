@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Varve.Inference.Store.Tests" />
+    <InternalsVisibleTo Include="Varve.Server.Tests" />
   </ItemGroup>
 
 </Project>

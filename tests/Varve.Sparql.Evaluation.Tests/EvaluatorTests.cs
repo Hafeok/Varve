@@ -104,6 +104,29 @@ public class EvaluatorTests
         });
     }
 
+    // F&O 3.1 §19.1.2.3: the decimal closest to the double, ties toward zero,
+    // computed by Varve.Xsd from the double's bits, so the same on every runtime.
+    [Theory]
+    [InlineData("1.23e0", "1.229999999999999982")]
+    [InlineData("0.1e0", "0.100000000000000006")]
+    [InlineData("5.7220458984375e-6", "0.000005722045898437")]
+    [InlineData("1e20", "100000000000000000000")]
+    public void A_double_cast_to_decimal_is_the_nearest_decimal(string lexical, string expected)
+    {
+        Assert.Equal(
+            ["?d=\"" + expected + "\"^^<http://www.w3.org/2001/XMLSchema#decimal>"],
+            Run("SELECT (<http://www.w3.org/2001/XMLSchema#decimal>(" + lexical + ") AS ?d) {}", Chain(1)));
+    }
+
+    [Theory]
+    [InlineData("1.8e20")]
+    [InlineData("\"NaN\"^^<http://www.w3.org/2001/XMLSchema#double>")]
+    [InlineData("\"INF\"^^<http://www.w3.org/2001/XMLSchema#double>")]
+    public void A_double_too_large_or_not_finite_has_no_decimal(string lexical)
+    {
+        Assert.Equal([""], Run("SELECT (<http://www.w3.org/2001/XMLSchema#decimal>(" + lexical + ") AS ?d) {}", Chain(1)));
+    }
+
     [Fact]
     public void Now_without_a_clock_fails_naming_the_option()
     {

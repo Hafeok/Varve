@@ -751,6 +751,7 @@ Implicit somewhere, or dead. The report does not say which.
 - `dec:varve/LeaseIsAnExclusiveHandle` — The lease is derived/LOCK held open with FileShare.None until the storage is disposed, released by the operating system when the process ends, with no renewal and no takeover interval
 - `dec:varve/LedgerGatesPortToTheAnalyzerRepository` — The ledger gates (register citations, and the decision-set checks the generator does not make) are ported to the analyzer repository beside DecisionDriven.Report, citing decision keys rather than ADR numbers
 - `dec:varve/LevelsStatePowerLoss` — The documentation of each durability level states what survives power loss, and names the directory-entry exception for Synchronised
+- `dec:varve/LibraryPackagesTargetTheLatestOnly` — The Varve packages target the latest release only, a user on an older .NET stays on the last Varve version that targeted it, and the README and each package description state the required .NET in their first lines
 - `dec:varve/LicenceAndNoticePacked` — LICENSE and NOTICE are packed into every package, and the metadata gate requires both to be present in the archive
 - `dec:varve/LifetimeBoundedByCancellation` — A query's maximum lifetime is a host setting enforced through the evaluator's CancellationToken, set per request by the server and optional for an embedded caller
 - `dec:varve/LinkServiceDescAndNext` — Every dataset response carries Link rel=service-desc, and a bounded commits range cut by the page size carries Link rel=next
@@ -813,7 +814,7 @@ Implicit somewhere, or dead. The report does not say which.
 - `dec:varve/MonotoneTimestamps` — The sequencer assigns each commit's timestamp as max(clock, ts(head)), so timestamps are monotone even across a clock that steps backwards (I5)
 - `dec:varve/MoveIsPerDatasetAndExplicit` — Event declarations move to the management plane per dataset, by POST /manage/datasets/{d}/events/move, recorded as varve:eventDeclarations varve:Moving then varve:Moved on the dataset node
 - `dec:varve/MoveRunsUnderTheCallersToken` — The move route is routed to the dataset's writer, which makes the freeze and the switch as management writes under the caller's token, forwarded to the system writer once; the move is idempotent and resumes from the frozen catalogue, and a switch resumed with no request names the agent of the freeze commit's header
-- `dec:varve/MoveToNextLtsOnly` — Varve moves to the next LTS during its release window once the AOT and WASM smoke builds pass on it, and never targets an STS release
+- `dec:varve/MovesWithinTheWindow` — When a new .NET reaches general availability an issue for the move is opened that week and the move lands within 90 days; until it lands main stays on the previous release and the README says which release Varve is on
 - `dec:varve/MovingIsReported` — A move left Moving is reported by the dataset's status, readiness and its events resource as moving since m1, as information, never unready
 - `dec:varve/NameIsTheHostsIdIsTheStores` — The name is the host's and maps to a directory under the configured root; DatasetId stays the store's
 - `dec:varve/NameTakenLeaksNothing` — A short name is unique within the dataset across catalogue graphs, and its refusal names only the declaration being written, never the other one, its graph, class or version
@@ -843,7 +844,6 @@ Implicit somewhere, or dead. The report does not say which.
 - `dec:varve/NoLinqInLayersZeroToFour` — System.Linq.Enumerable is banned in projects at layers 0 to 4, test assemblies excepted
 - `dec:varve/NoLongLivedBranches` — Work not ready for the trunk lives behind a feature flag or stays local, never on a long-lived branch
 - `dec:varve/NoManagedEngineAdopted` — No managed storage engine is adopted, ZoneTree for owning its file I/O and FASTER for its hash model among them
-- `dec:varve/NoMultiTargeting` — The packages are not multi-targeted without an ADR of their own
 - `dec:varve/NoNativeAssetInShippedClosure` — No package reaching a published Varve artifact contributes a native asset; build-time and test-only packages are exempt, and eng/native-assets.cs enforces it
 - `dec:varve/NoNumericPackage` — No third-party numeric library enters the register, and BigInteger and Decimal serve only as test oracles
 - `dec:varve/NoOxigraphEndpoints` — No Oxigraph endpoint is imitated
@@ -1056,7 +1056,6 @@ Implicit somewhere, or dead. The report does not say which.
 - `dec:varve/ScopedReadsThroughGraphScopedQuadSource` — A read whose readable scope is not all evaluates over GraphScopedQuadSource, a layer-1 wrapper that filters every Match, Contains and Estimate by graph so that an unreadable graph is unobservable through any pattern or enumeration
 - `dec:varve/ScopedWritesCheckedBeforeSubmit` — The effective delta is computed as before and every quad is checked against the writable set before the submit; one unwritable quad fails the request with 403 naming the graph and nothing commits
 - `dec:varve/ScriptLeavesWhenItsPortIsConsumed` — A script leaves eng/ when its port is released and Varve consumes it from there; one issue in each destination, with the provenance on Varve's side, is the exit criterion
-- `dec:varve/SdkPinnedLatestFeature` — global.json pins the SDK to 10.0.401 with rollForward latestFeature
 - `dec:varve/SealIsATrailer` — Sealing appends a trailer naming the last closed position and its header hash, so a seal survives a copy and a closed trailer's successor must continue the chain
 - `dec:varve/SealedSegmentsReadThroughTheCache` — A sealed segment is read from a local copy in the cache directory, downloaded whole on first read; the open segment's bytes are held in memory, at most one segment's length
 - `dec:varve/SecondBackendInTheTests` — Varve.Store.Tests carries a second storage backend written against public members only and runs the contract tests against it
@@ -1148,8 +1147,8 @@ Implicit somewhere, or dead. The report does not say which.
 - `dec:varve/SystemCommandLineInTheHost` — System.CommandLine 2.0.x parses the command line, registered in Varve.Server alone, on the condition that the AOT publish stays green
 - `dec:varve/SystemGraphsAreData` — Graph names under https://w3id.org/varve/ns# are reserved for system graphs Varve's components write; they are ordinary data under ordinary grants
 - `dec:varve/TaggedByDescriptorVersion` — The image is tagged by the release descriptor's version, latest only for a version with no prerelease part, and a pull request's CI publishes pr-<sha> for its own suites alone
-- `dec:varve/TargetCurrentLts` — Varve packages target net10.0, the current LTS, set once in Directory.Build.props
 - `dec:varve/TargetedByClassInEitherHome` — The event shapes target event nodes by class, so they validate a declaration in a catalogue graph and in a management graph alike, where Management plane part 2 moves it
+- `dec:varve/TargetsLatestGenerallyAvailable` — Every shipped project targets the latest generally available .NET, global.json pins that release's SDK with rollForward latestPatch, the language is the C# that ships with it, and no preview language feature or EnablePreviewFeatures is used
 - `dec:varve/TelemetryStaysOutside` — Sensor-rate ObservationEvents are telemetry and belong in an Eventhouse joined on the point IRI; the samples show that split
 - `dec:varve/TemplatesBuildAndLintAlways` — Every template under deploy/azure is built and linted in the always-on CI run; what-if and a deployment run only in the optional Azure leg, signed in by GitHub's OIDC token
 - `dec:varve/TermComparerIsTermEquality` — TermComparer is RDF term equality, never value equality, which is the evaluator's at layer 3
