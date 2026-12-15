@@ -12,7 +12,7 @@
 | **Model** | *Left for the maintainer.* This tool's configuration keeps model identifiers out of every file it pushes, so the maintainer fills it in from the session's metadata (ADR 0033, ADR 0241 point 3). |
 | **Session identifier** | `session_01NbWSYQNem4L8iLnqtCPciN` (thread), continuing `session_01NbWSYRX4JikPScFa2DSHxt`, which found the cause |
 | **Branch** | `claude/project-thread-uywl74`, from `main` at 3d5ca2b |
-| **ADRs** | [0193](../adr/0193-rdfs-rdf-and-d-by-rewriting.md) amended 2026-12-11, filed unaccepted |
+| **ADRs** | [0193](../adr/0193-rdfs-rdf-and-d-by-rewriting.md) amended 2026-12-11, filed unaccepted and accepted 2026-12-15 |
 
 ## The prompt
 

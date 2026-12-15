@@ -426,7 +426,8 @@ fallback are held below half, so the probes are what it tests.
 
 ## Amendment, 2026-12-11 — a literal used as a class is a shape of its own
 
-Filed by the #426 fix, unaccepted (ADR 0066). It adds no ledger key: it is a
+Filed by the #426 fix, unaccepted (ADR 0066), and accepted by the maintainer
+on 2026-12-15. It adds no ledger key: it is a
 shape under `OneAssertedPremisePerEntailment`, and its table is not folded,
 as `BranchesPrunedAtRewrite` already says of the literal family's.
 
