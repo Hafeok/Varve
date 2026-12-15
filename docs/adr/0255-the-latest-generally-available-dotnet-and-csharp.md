@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted — filed unaccepted by the session for #427, 2026-12-08** (ADR
-0066). Proposed by the maintainer on 2026-11-20; the text below is his
+0066), **and accepted by the maintainer on 2026-12-15** (ADR 0239). Proposed by the maintainer on 2026-11-20; the text below is his
 proposal, filed as written, with its number and links added. Acceptance is
 the maintainer's act on the pull request.
 

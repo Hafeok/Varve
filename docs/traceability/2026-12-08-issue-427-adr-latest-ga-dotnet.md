@@ -13,7 +13,7 @@
 | **Model** | `claude-opus-5-5`, configured and last served, from the session's own metadata |
 | **Session identifier** | `session_01NbWSYS7eRQ5L1FqaVeKrJy` |
 | **Branch** | `claude/clever-mayer-45y0bj`, from `main` at 953331a |
-| **ADRs** | [0255](../adr/0255-the-latest-generally-available-dotnet-and-csharp.md) (filed unaccepted); [0008](../adr/0008-target-framework-and-language.md) (superseded in part, by 0255) |
+| **ADRs** | [0255](../adr/0255-the-latest-generally-available-dotnet-and-csharp.md) (filed unaccepted, accepted 2026-12-15); [0008](../adr/0008-target-framework-and-language.md) (superseded in part, by 0255) |
 | **Plan** | [#427, comment of 2026-12-08](https://github.com/Hafeok/Varve/issues/427#issuecomment-7515681145) |
 
 ## The prompt
