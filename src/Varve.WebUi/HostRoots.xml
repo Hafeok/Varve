@@ -1,0 +1,20 @@
+<!-- What the trimmer keeps of the host whole (#400; ADR 0200 point 4, amended
+     2026-12-08). The host is trimmed like every other assembly, so these are
+     the places Blazor reaches by reflection, which the trim analysis cannot
+     see:
+       - Varve.WebUi.Pages: the router finds a page by its [Route] attribute,
+         scanning the assembly, and CommitsPage's [JSInvokable] method is
+         called from script;
+       - Varve.WebUi.App: the root component and its layout. MainLayout is
+         handed to App.Layout as an object in a ParameterView dictionary,
+         where its constructor's annotation is not followed.
+     Everything else is kept because these name it, through annotated APIs
+     or ordinary references. The decision ledger the generator writes into
+     every assembly (DecisionDriven.Ledger.Varve) is not rooted: its types
+     have no code, and only those a kept attribute names stay. -->
+<linker>
+  <assembly fullname="Varve.WebUi">
+    <namespace fullname="Varve.WebUi.Pages" />
+    <namespace fullname="Varve.WebUi.App" />
+  </assembly>
+</linker>
