@@ -140,8 +140,9 @@ jobs:
       - name: Plan
         # What is released, after the restore (MinVer's version needs MinVer
         # restored) and before the build. At a tag, the tag's version and descriptor. In a
-        # dry run, the one pending descriptor (no tag yet), as its landing
-        # would cut it; with none pending, the version MinVer gives the head,
+        # dry run, the one proposed descriptor (#358: one main does not hold,
+        # eng/release.cs --proposed, never judged by a tag), as its landing
+        # would cut it; with none proposed, the version MinVer gives the head,
         # created at its time, with no descriptor to check. MinVerVersionOverride
         # makes every build and pack of this job, and the image's, that
         # version, so the packages and the SBOMs they embed agree with the
@@ -154,9 +155,8 @@ jobs:
             tag="$GITHUB_REF_NAME"
           else
             tag=""
-            for descriptor in releases/v*.yaml; do
-              candidate=$(basename "$descriptor" .yaml)
-              if ! git rev-parse -q --verify "refs/tags/$candidate" > /dev/null; then tag="$candidate"; fi
+            for descriptor in $(dotnet run eng/release.cs -- --proposed); do
+              tag=$(basename "$descriptor" .yaml)
             done
           fi
           if [ -n "$tag" ]; then

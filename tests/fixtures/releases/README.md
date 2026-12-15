@@ -5,7 +5,7 @@ that has never failed is a gate nobody has tested (`docs/testing.md` §5).
 
 Each directory with an `expect.txt` is one case: a `releases/` directory, and
 for the changelog case a `CHANGELOG.md`. The case is checked as a pull request
-proposing everything in it, against this repository's history and tags, and
+proposing everything in it, against this repository's history and the releases `origin/main` holds, and
 must **fail and report every line of `expect.txt`**. That is what makes the
 case fail for its own reason and not for another.
 
@@ -18,7 +18,7 @@ The `release-fixtures` job in `eng/ci.cs` runs it.
 | Case | The one flaw |
 |---|---|
 | `bad-version` | `v0.1.0-preview.02`: a numeric prerelease identifier with a leading zero is not SemVer 2.0.0 |
-| `reused-version` | `v0.1.0-preview.1`, which is tagged already |
+| `reused-version` | `v0.1.0-preview.1`, which main holds already (#358: what main holds decides, not a tag) |
 | `unresolved-basis` | `issue: 999999`, closed by nothing in the range, and `adr: "0999"`, which does not exist |
 | `wrong-storage-format` | `storage-format: 99`, where `Varve.Store` writes 1 (ADR 0072) |
 | `wrong-delta-format` | `delta-format: 2`, where `Varve.Delta` writes 1 (ADR 0128) |

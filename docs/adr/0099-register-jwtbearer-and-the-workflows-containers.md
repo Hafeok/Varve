@@ -7,6 +7,10 @@ Decided by the maintainer on the 7a plan: "JwtBearer in Varve.Server only with
 a register ADR and a 0037 amendment, conditional on the server's AOT publish
 staying green". Acceptance is the maintainer's act on the pull request.
 
+**Amended 2026-12-10** (ADR [0068](0068-dated-amendments.md)), by #462:
+`Microsoft.Bcl.Cryptography` in the closure, pinned past an advisory; see
+*Amendment, 2026-12-10* at the end.
+
 **Revisit condition — and the condition of this decision:** the Native AOT
 publish of `Varve.Server` stops being green because of these packages. A trim
 or AOT warning they raise is a failure of the condition, not a warning to
@@ -232,3 +236,31 @@ A row may name a `watch` reference, read by manifest HEAD only, when its upstrea
   - `eng/ci-images.cs` refuses `docker.io` anywhere else: under `.github/`, in C#, and as a row's `upstream`.
 
 **The ledger.** The ruling of this block is `WatchReadByManifestHead`, unaccepted until the maintainer accepts it.
+
+## Amendment, 2026-12-10 — `Microsoft.Bcl.Cryptography`, pinned past an advisory
+
+Filed by #462. It records a consequence of point 1 and changes nothing it
+decided (ADR 0068 point 2).
+
+Point 1 lists the closure as it stood in 2026-10. `Microsoft.IdentityModel.Tokens`
+has since brought one package the list does not name:
+`Microsoft.Bcl.Cryptography`, at 10.0.2, from every release of
+`Microsoft.IdentityModel.Tokens` from 8.19.2 through 8.25.0. It is managed,
+MIT-licensed and published by Microsoft, and has no native asset.
+
+On 2026-12-10 NuGet audit began reporting GHSA-jhxf-6qff-p2jg (CVE-2026-128145,
+high, a .NET denial of service) against 10.0.2, patched in 10.0.16. With
+warnings as errors, NU1903 failed the server's publish.
+
+So:
+- **The register pins it**, by central transitive pinning, at 10.0.16, the
+  version of the runtime `global.json`'s SDK bundles, with `Adr="0099"`. Point 1
+  already says the transitive packages are listed as they resolve; this is the
+  first one listed for an advisory rather than for review.
+- **The pin leaves** when `Microsoft.IdentityModel.Tokens`'s own dependency
+  moves past the advisory, as `System.Security.Cryptography.Pkcs`'s does under
+  ADR 0004.
+- The condition of this decision holds: the server's Native AOT publish stays
+  green with the pin, and that publish is the gate.
+
+**The ledger.** No key is added.

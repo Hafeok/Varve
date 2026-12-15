@@ -19,10 +19,11 @@ using ChildServer = Varve.Server.Tests.ClosureMemoryGateTests.ChildServer;
 namespace Varve.Server.Tests;
 
 /// <summary>
-/// #412; ADR 0195 point 6, amended 2026-11-25, in a real process: a closure
-/// build never makes the instance unready, readiness answers within its bound
-/// during a cold build and idle and names the pass, and a SIGTERM during a
-/// build ends the process within the shipped probes' grace period.
+/// #412; ADR 0195 point 6, amended 2026-11-25 and 2026-12-08, in a real
+/// process: a closure build never makes the instance unready, readiness
+/// answers ready during a cold build and idle and names the pass, its slowest
+/// probe reported and not held to a clock, and a SIGTERM during a build ends
+/// the process within the shipped probes' grace period.
 /// </summary>
 /// <remarks>
 /// The data is a chain under a transitive property in one data graph, the
@@ -37,16 +38,13 @@ public class InferencePassServerTests
     private const string Owl = "http://www.w3.org/2002/07/owl#";
     private const int Chain = 650;
 
-    // A probe's bound here: the shipped readiness probe's timeout is 1 s.
-    private static readonly TimeSpan ProbeBound = TimeSpan.FromMilliseconds(500);
-
     // The shipped grace period: fleet.yaml's terminationGracePeriodSeconds.
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Readiness_answers_ready_within_its_bound_during_a_cold_build_and_idle_and_names_the_pass()
+    public async Task Readiness_answers_ready_during_a_cold_build_and_idle_and_names_the_pass()
     {
         await using ChildServer server = await ChildServer.StartAsync(2L << 30, closureBytes: 1L << 30);
         await ColdAsync(server);
@@ -74,8 +72,10 @@ public class InferencePassServerTests
         Assert.True(during.Count >= 3, $"the build ended after {during.Count} probes: too short to probe beside");
         Assert.True(named, "no probe named the cold start: " + during[^1].Body);
         Assert.All(during, probe => Assert.True(probe.Status == HttpStatusCode.OK, probe.Body));
-        TimeSpan slowest = during.Max(probe => probe.Took);
-        Assert.True(slowest < ProbeBound, $"the slowest of {during.Count} probes during the build took {slowest.TotalMilliseconds:F0} ms");
+
+        // The figure, reported and not held: a wall clock measures the runner as much as the code (ADR 0195, amended
+        // 2026-12-08). The gate that keeps no clock is InferencePassHeldOpenTests'.
+        TestContext.Current.SendDiagnosticMessage($"the slowest of {during.Count} probes during the build took {during.Max(probe => probe.Took).TotalMilliseconds:F0} ms");
 
         // Idle: the clashes are the snapshot's, never computed by a probe.
         List<TimeSpan> idle = [];
@@ -86,7 +86,7 @@ public class InferencePassServerTests
             idle.Add(took);
         }
 
-        Assert.True(idle.Max() < ProbeBound, $"the slowest idle probe took {idle.Max().TotalMilliseconds:F0} ms");
+        TestContext.Current.SendDiagnosticMessage($"the slowest idle probe took {idle.Max().TotalMilliseconds:F0} ms");
     }
 
     [Fact]

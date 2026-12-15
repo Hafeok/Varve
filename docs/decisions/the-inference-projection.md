@@ -110,4 +110,4 @@ narrative; this is what code cites. Filed unaccepted by Inference, part 2 (#171)
 maintainer on 2026-11-20, written by his delegate (ADR 0239).
 
 ReadinessFromAPublishedSnapshot, ClashesKeptPerPass, ShutdownCancelsAPass and ExplainWaitsAtMostTheReadBound
-are the amendment of 2026-11-25 (#412), filed unaccepted.
+are the amendment of 2026-11-25 (#412), filed unaccepted and accepted by the maintainer on 2026-12-08.

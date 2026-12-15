@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
@@ -31,6 +32,14 @@ public sealed class Commit
     [Memoized]
     [DesignDecision(typeof(StoreLogSurfaces.CarriedHandlesAreAPrivateHashSet), Scope = ExceptionScope.HotPath)]
     private HashSet<ulong>? _carried;
+    // An immutable index of the allocations, by handle, for a commit with
+    // more than a few (#451): a scan per lookup made reading a bulk load's
+    // commit quadratic in its size.
+    [Memoized]
+    private FrozenDictionary<ulong, int>? _allocated;
+
+    /// <summary>Up to this many allocations, a lookup scans them: building the index would cost more.</summary>
+    private const int ScannedAllocations = 16;
 
     internal Commit(
         long position,
@@ -97,13 +106,23 @@ public sealed class Commit
     /// </remarks>
     public bool TryExternalise(TermHandle handle, [MaybeNullWhen(false)] out RdfTerm term)
     {
-        foreach (TermAllocation allocation in Allocations.Span)
+        ReadOnlySpan<TermAllocation> allocations = Allocations.Span;
+
+        if (allocations.Length <= ScannedAllocations)
         {
-            if (allocation.Handle == handle)
+            foreach (TermAllocation allocation in allocations)
             {
-                term = allocation.Term;
-                return true;
+                if (allocation.Handle == handle)
+                {
+                    term = allocation.Term;
+                    return true;
+                }
             }
+        }
+        else if (Allocated().TryGetValue(handle.Value, out int index))
+        {
+            term = allocations[index].Term;
+            return true;
         }
 
         if (handle.IsNone || !CarriedHandles().Contains(handle.Value))
@@ -114,6 +133,23 @@ public sealed class Commit
 
         term = _dataset.TermAtHead(handle.Value);
         return true;
+    }
+
+    // Built at the first lookup that needs it. Two readers racing may both
+    // build it; each index is whole and equal, so either is right. An
+    // allocation listed twice keeps its first index, as the scan did.
+    private FrozenDictionary<ulong, int> Allocated() => _allocated ??= IndexAllocations(Allocations.Span);
+
+    private static FrozenDictionary<ulong, int> IndexAllocations(ReadOnlySpan<TermAllocation> allocations)
+    {
+        Dictionary<ulong, int> built = new(allocations.Length);
+
+        for (int i = 0; i < allocations.Length; i++)
+        {
+            built.TryAdd(allocations[i].Handle.Value, i);
+        }
+
+        return built.ToFrozenDictionary();
     }
 
     // The first reader to publish wins; a reader that loses drops the set it

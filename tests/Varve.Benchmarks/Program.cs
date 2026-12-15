@@ -88,7 +88,7 @@ internal static class Program
             return;
         }
 
-        // The gate of #412: what readiness, explain and a stop wait on a binding's pass; exits 1 past a bound.
+        // The figures of #412: how long readiness, explain and a stop take beside a binding's pass, the worst of each reported.
         if (args.Length == 4 && args[0] == "--pass-waits")
         {
             Environment.ExitCode = PassWaitBench.RunAsync(args[1], args[2], args[3] == "cross").GetAwaiter().GetResult();

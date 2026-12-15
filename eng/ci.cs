@@ -9,6 +9,7 @@
 //   dotnet run eng/ci.cs -- --only build --only test-turtle
 //   dotnet run eng/ci.cs -- --skip conformance
 //   dotnet run eng/ci.cs -- --base origin/main
+//   dotnet run eng/ci.cs -- --skip-image
 //
 // ADR 0036, and the Mind Over Machine stewardship item behind it: pipelines are
 // containerised and fully executable from the local development environment.
@@ -29,6 +30,10 @@
 // after a failed build is noise. --only and --skip take a job name and may be
 // repeated; --list prints the names.
 //
+// --skip-image is passed to the release-sbom job alone (#333): where Syft is
+// not installed, it checks a proposed descriptor's every line but the image's,
+// and says so. It is refused in CI.
+//
 // Exit codes: 0 all jobs passed, 1 a job failed, 2 could not run.
 //
 // See docs/adr/0036-containerised-development.md.
@@ -42,6 +47,7 @@ Directory.SetCurrentDirectory(repositoryRoot);
 List<string> only = [];
 List<string> skip = [];
 bool list = false;
+bool skipImage = false;
 string? baseRef = null;
 
 string[] arguments = args;
@@ -60,6 +66,9 @@ for (int i = 0; i < arguments.Length; i++)
             break;
         case "--base" when i + 1 < arguments.Length:
             baseRef = arguments[++i];
+            break;
+        case "--skip-image":
+            skipImage = true;
             break;
         default:
             break;
@@ -183,6 +192,11 @@ List<(string Name, string Description, Func<int> Run)> jobs =
     ("release-fixtures", "the release validator fails each of its fixtures, for its own reason",
         () => Run("dotnet", ["run", "eng/release.cs", "--", "--fixtures", "tests/fixtures/releases"])),
 
+    // #358: a descriptor main holds is closed, tagged or not; the verdict is
+    // the same with every tag, some and none (tests/fixtures/release-closed/README.md).
+    ("release-closed-fixtures", "a landed descriptor is closed whether or not its tag exists: a branch's ADRs go to the next release, an edit is refused, and tags change no verdict",
+        () => Run("dotnet", ["run", "eng/release.cs", "--", "--closed-fixtures"])),
+
     // ADR 0225, amended 2026-11-06: a descriptor's sbom line is the generated
     // SBOM's, the Web UI bundle's asset line among them.
     ("sbom-fixtures", "the descriptor's sbom lines are held to the generated SBOMs: a matching digest passes, a differing or missing one is refused",
@@ -279,6 +293,17 @@ List<(string Name, string Description, Func<int> Run)> jobs =
     // CLI ships; the image's needs its base scanned, which publish.yml does.
     ("sbom", "an SBOM per shipped artefact, from the locked restore, byte-identical when written twice",
         Sbom),
+
+    // #333: a proposed descriptor's sbom lines against the SBOMs of the merge
+    // with main, as the pull request's CI will build them. ci.yml's build job
+    // runs the same script, with Syft.
+    ("release-sbom", "a proposed descriptor's sbom lines are the SBOMs generated from its merge with main, at its version and date",
+        () => Run("dotnet", Args("run", "eng/release-sbom.cs", baseRef is null && !skipImage ? null : "--", baseRef is null ? null : "--base", baseRef, skipImage ? "--skip-image" : null))),
+
+    // Its failure paths: stale against main, a conflict, Syft missing, and
+    // --skip-image in CI (tests/fixtures/release-sbom-merge/README.md).
+    ("release-sbom-merge-fixtures", "the release-sbom job refuses a descriptor stale against main, a conflict with main, a missing Syft and --skip-image in CI, and passes one current against main",
+        () => Run("dotnet", ["run", "eng/release-sbom.cs", "--", "--fixtures"])),
 
     ("build", "build with warnings as errors",
         () => Run("dotnet", ["build", "Varve.slnx", "--configuration", "Release", "--no-restore"])),

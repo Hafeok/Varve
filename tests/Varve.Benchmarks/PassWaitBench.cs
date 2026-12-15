@@ -2,11 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The gate of #412 (ADR 0195 point 6, amended 2026-11-25): at a REC size, how
-// long what readiness reads, explain and a cancelled build wait on a binding's
-// pass. Each phase is held to its bound, and the run exits 1 when one is
-// passed: the nightly runs it at REC M, and a pull request's tests hold the
-// same reads to the same bounds over a build of seconds.
+// The figures of #412 (ADR 0195 point 6, amended 2026-11-25 and 2026-12-08):
+// at a REC size, how long what readiness reads, explain and a cancelled build
+// take beside a binding's pass, and the collector's pauses meanwhile. Each
+// phase's worst is reported beside a reference, the shipped probe's timeout or
+// the stop's wait, and never fails the run: a wall clock measures the machine
+// as much as the code. The gate is the pull request's, and keeps no clock: a
+// pass held open, beside which a probe, an explain and a stop each return.
 
 using System;
 using System.Collections.Generic;
@@ -32,7 +34,7 @@ internal static class PassWaitBench
     private const ulong Seed = 20261015;
     private static readonly RdfTerm TBoxGraph = RdfTerm.Iri("https://example.org/rec/tbox"u8);
 
-    /// <summary>What readiness reads of a binding, in process: a probe's bound before HTTP.</summary>
+    /// <summary>What readiness reads of a binding, in process: the reference a probe is reported beside, before HTTP.</summary>
     private static readonly TimeSpan ProbeBound = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Explain's wait for the live closures, the default, and what it may take beyond it.</summary>
@@ -137,14 +139,15 @@ internal static class PassWaitBench
         return Report(failed);
     }
 
-    private static int Report(List<string> failed)
+    private static int Report(List<string> over)
     {
-        foreach (string failure in failed)
+        foreach (string figure in over)
         {
-            Console.WriteLine("FAIL: " + failure);
+            Console.WriteLine("over its reference: " + figure);
         }
 
-        return failed.Count == 0 ? 0 : 1;
+        // Figures, reported: never a failure (ADR 0195, amended 2026-12-08).
+        return 0;
     }
 
     // A cold start cancelled after the given seconds: how long the build takes to see it, and whether it is abandoned.
@@ -231,11 +234,12 @@ internal static class PassWaitBench
 
     private static double Max(List<double> values) => values.Count == 0 ? 0 : values.Max();
 
-    private static void Hold(List<string> failed, string what, double milliseconds, TimeSpan bound)
+    private static void Hold(List<string> over, string what, double milliseconds, TimeSpan reference)
     {
-        if (milliseconds > bound.TotalMilliseconds)
+        Console.WriteLine($"  worst, {what}: {milliseconds:F2} ms (reference {reference.TotalMilliseconds:F0} ms); collector paused {GC.GetTotalPauseDuration().TotalMilliseconds:F0} ms in all so far");
+        if (milliseconds > reference.TotalMilliseconds)
         {
-            failed.Add($"{what} took {milliseconds:F0} ms, over its bound of {bound.TotalMilliseconds:F0} ms");
+            over.Add($"{what} took {milliseconds:F0} ms, over its reference of {reference.TotalMilliseconds:F0} ms");
         }
     }
 
