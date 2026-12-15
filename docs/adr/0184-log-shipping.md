@@ -554,8 +554,9 @@ in a whole pipeline run.
 
 ## Amendment, 2026-11-25 — the chunk that opens a segment is followed too
 
-Filed by Replication part 2 (#166), unaccepted until the maintainer accepts
-it (ADR 0066). It adds no ruling and changes no statement. It corrects the
+Filed by Replication part 2 (#166), unaccepted (ADR 0066), and accepted by the
+maintainer on 2026-12-15 (ADR 0239). It adds no ruling and changes no
+statement. It corrects the
 amendment of 2026-11-24 above, "a shipper follows another shipper's chunk at
 the sealing slot".
 
