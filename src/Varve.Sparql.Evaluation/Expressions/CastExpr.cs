@@ -173,7 +173,9 @@ internal sealed class CastExpr(XsdDatatype target, Expr argument) : Expr
                     return Value.Of(XsdNumeric.FromDecimal(number.AsDecimal));
                 }
 
-                return DecimalOf(number.AsDouble.Value) is { } converted ? Value.Of(XsdNumeric.FromDecimal(converted)) : Value.Error;
+                // F&O §19.1.2.3: the nearest decimal, ties toward zero; FOCA0001
+                // and FOCA0002 are the error.
+                return XsdDecimal.TryFromDouble(number.AsDouble, out XsdDecimal converted) ? Value.Of(XsdNumeric.FromDecimal(converted)) : Value.Error;
             case XsdDatatype.Float:
                 return Value.Of(XsdNumeric.FromFloat(new XsdFloat((float)number.AsDouble.Value)));
             case XsdDatatype.Double:
@@ -188,18 +190,6 @@ internal sealed class CastExpr(XsdDatatype target, Expr argument) : Expr
         Span<byte> buffer = stackalloc byte[24];
         value.TryFormat(buffer, out int written);
         return RdfTerm.Literal(buffer[..written], Terms.Datatype(datatype));
-    }
-
-    /// <summary>A double as a decimal, exactly as far as eighteen fractional digits reach; null for NaN and the infinities.</summary>
-    private static XsdDecimal? DecimalOf(double value)
-    {
-        if (!double.IsFinite(value) || Math.Abs(value) >= 1e20)
-        {
-            return null;
-        }
-
-        string text = ((decimal)value).ToString("0.##################", CultureInfo.InvariantCulture);
-        return XsdDecimal.TryParse(Encoding.ASCII.GetBytes(text), out XsdDecimal result) ? result : null;
     }
 
     /// <summary>

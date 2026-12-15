@@ -421,6 +421,16 @@ half: `XsdDecimal.FromInteger`, `XsdInteger.TryFromDecimal` (truncating),
 and the lexical half through `TryParse`, since a cast from a string is a
 parse of its lexical form.
 
+`XsdDecimal.TryFromDouble` is F&O §19.1.2.3's cast of a double (#439): the
+decimal numerically closest to the double's exact value at 18 fractional
+digits, and of two equally close, the one closer to zero. It is computed
+from the double's bits with integer arithmetic, never through
+`System.Decimal`, whose conversion differs between runtimes. NaN and the
+infinities (FOCA0002), and a value past the type's range, about
+±1.7 × 10²⁰ (FOCA0001), are false. A tie occurs exactly when the double is an
+odd multiple of 2⁻¹⁹: `3 × 2⁻¹⁹` is `0.0000057220458984375`, and casts to
+`0.000005722045898437`.
+
 ## 8. Tests, and the gate
 
 The W3C suites do not test XML Schema datatypes directly. The SPARQL 1.1

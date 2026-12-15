@@ -350,7 +350,32 @@ internal static class Program
         }
 
         int syntaxes = Syntaxes.Run();
-        return syntaxes != 0 ? syntaxes : Shacl().AsTask().GetAwaiter().GetResult();
+        if (syntaxes != 0)
+        {
+            return syntaxes;
+        }
+
+        int decimals = DecimalFromDouble();
+        return decimals != 0 ? decimals : Shacl().AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// A double cast to <c>xsd:decimal</c> (#439) under Native AOT:
+    /// <see cref="DecimalFromDoubleSmoke"/>, which the browser app and the
+    /// desktop's tests run too and must print the same.
+    /// </summary>
+    private static int DecimalFromDouble()
+    {
+        string decimals = DecimalFromDoubleSmoke.Run();
+        Console.WriteLine(decimals);
+
+        if (!string.Equals(decimals, DecimalFromDoubleSmoke.Expected, StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("aot-smoke: a double cast to xsd:decimal is not the expected decimal.");
+            return 1;
+        }
+
+        return 0;
     }
 
     /// <summary>
