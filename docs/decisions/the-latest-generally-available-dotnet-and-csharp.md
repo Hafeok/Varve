@@ -36,7 +36,7 @@ decisions:
 The rulings of [ADR 0255](../adr/0255-the-latest-generally-available-dotnet-and-csharp.md), one line each,
 filed unaccepted by the session for #427 (ADR 0066) and accepted by the maintainer on 2026-12-15.
 
-On acceptance, four rulings of ADR 0008 leave its set, each replaced here under its own key:
+On acceptance, four rulings of ADR 0008 left its set, each replaced here under its own key:
 `TargetCurrentLts` and `SdkPinnedLatestFeature` by `TargetsLatestGenerallyAvailable`,
 `MoveToNextLtsOnly` by `MovesWithinTheWindow`, and `NoMultiTargeting` by
 `LibraryPackagesTargetTheLatestOnly`. ADR 0008's other rulings stay in its set.

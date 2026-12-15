@@ -16,9 +16,10 @@ and stay in force; ruling 7 restates the exception within this policy.
 
 Records decision set
 [`the-latest-generally-available-dotnet-and-csharp`](../decisions/the-latest-generally-available-dotnet-and-csharp.md).
-ADR 0008's set is left as it is until this ADR is accepted: a filed,
+ADR 0008's set was left as it was until this ADR was accepted: a filed,
 unaccepted decision does not take an accepted ruling's place (as with 0138
-over 0015). See "How it is filed", at the end.
+over 0015). On acceptance, four of its rulings left it, replaced here. See
+"How it is filed", at the end.
 
 The open point on ruling 5 is the maintainer's to close, and is kept.
 
