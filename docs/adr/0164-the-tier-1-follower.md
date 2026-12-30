@@ -19,6 +19,9 @@ point 5, and what a follower's open keeps
 ([ADR 0244](0244-memory-bounds-for-writing-checkpointing-and-reopening.md)).
 See the end.
 
+**Amended 2026-12-30** (ADR 0068), by #476, unaccepted until the maintainer
+accepts it (ADR 0066): a follower reads with no write window. See the end.
+
 ## Context
 
 ADR 0136 lets any number of read-only opens of a dataset sit beside its
@@ -286,3 +289,62 @@ acknowledged, reads every position, and creates, replaces and deletes
 nothing under `log/`; a writer that opens afterwards repairs the segment
 and commits, and the follower's advance reaches its head. Both fail before
 the change with the exception above.
+
+## Amendment, 2026-12-30 — a follower has no write window
+
+Filed for #476, unaccepted until the maintainer accepts it (ADR 0066).
+
+**What was wrong.** Point 2 has a follower verify commits "as an open does",
+and a writer's open makes an allowance: a break followed by later commits
+only within 4 MiB reads as a batch torn by power loss, and the log opens at
+the position before it (ADR 0124 point 8). A follower made the same
+allowance. A replica that copied a 201-commit log with one changed byte
+opened at position 119 and reported nothing, with 81 commits that verify
+after the break. A segment is append-only, so the changed byte stays.
+
+**The rule.** A follower reads with a window of 0, which is I6 as it stood
+before the window:
+
+| After the bytes that do not verify | A writer's open | A follower: open, advance, takeover |
+|---|---|---|
+| nothing, or an unfinished commit | opens before them | opens before them |
+| a later commit within 4 MiB | opens before them | **refuses** |
+| a later commit 4 MiB or more on | refuses | refuses |
+| an abandoned trailer, its writer's recovery | reads up to the head it names, and on | the same |
+
+**Why a follower differs.**
+- **The window is for recovery.** A writer that lost power must open its own
+  log, or it writes no more. A follower recovers nothing: its bytes are a
+  copy, and what it refuses can be copied again.
+- **On an object store the state cannot occur.** A flush is one object,
+  created whole in the next slot (ADR 0135), so no batch is kept in part
+  with a later member.
+- **On another storage it can, and refusing is right.** A copy of a log whose
+  writer lost power, taken before that writer recovered, refuses until the
+  abandoned trailer has been copied too; then it opens. A replica that lost
+  power itself and kept a later write without an earlier one refuses, and its
+  log is copied again.
+
+**What it does not do.**
+- Damage in the newest commit still reads as torn, because nothing can tell
+  the two apart. The advance refuses once a later commit arrives behind it.
+- A writer's open is unchanged, a replica opened as a writer included. Its
+  silence about the commits it passes over is #477.
+
+**Alternatives considered.**
+- *Verify in the storage, before the bytes are appended.* The object-storage
+  follower does, by its chunks' hashes. A storage does not parse the log (ADR
+  0018), so for any other the store's reader is the one place that can.
+- *Drop the window for writers too.* It would refuse logs that a power loss
+  alone produced, which ADR 0124 decided against.
+- *An option.* No host has a reason to choose the silent reading for a copy.
+
+**The ledger.** One ruling is added, `AFollowerHasNoWriteWindow`.
+`FollowerIsAnOrdinaryDataset` and ADR 0072's `TornBatchWithinTheWriteWindow`
+are unchanged; the second is now a writer's rule.
+
+**Tests.** `FollowerDamagedLogTests`: the reproduction over a file replica; a
+change at every byte of a small log; a copy cut at every byte of its newest
+commit, which opens and then reads on; damage that a later commit arrives
+behind, refused by the advance and by a takeover before it claims; and a torn
+batch its writer recovered from, which is followed.

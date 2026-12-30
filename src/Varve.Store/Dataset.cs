@@ -447,11 +447,15 @@ public sealed partial class Dataset : IAsyncDisposable
             }
         }
 
+        // A follower has no write window (ADR 0164, amended 2026-12-30, #476):
+        // the allowance for a batch torn by power loss is for the writer that
+        // recovers its own log, not for a copy.
+        long window = follower ? 0 : options.TornWindow;
         LogScan scan = start is { } from
             ? await LogReader.ScanFromAsync(
-                storage.Log, id, from, bodiesAfter, commit => opener.AddAsync(commit, bodiesAfter, cancellationToken), options.TornWindow, cancellationToken).ConfigureAwait(false)
+                storage.Log, id, from, bodiesAfter, commit => opener.AddAsync(commit, bodiesAfter, cancellationToken), window, cancellationToken).ConfigureAwait(false)
             : await LogReader.ScanAsync(
-                storage.Log, id, bodiesAfter, commit => opener.AddAsync(commit, bodiesAfter, cancellationToken), options.TornWindow, cancellationToken).ConfigureAwait(false);
+                storage.Log, id, bodiesAfter, commit => opener.AddAsync(commit, bodiesAfter, cancellationToken), window, cancellationToken).ConfigureAwait(false);
         long head = scan.Head;
 
         await FlushWhatTheOpenAdoptsAsync(storage.Log, scan, cancellationToken).ConfigureAwait(false);
