@@ -21,9 +21,11 @@ decisions:
     statement: "A commit past 64 MiB is staged under derived/ until it has verified and only then copied to log/, and a tail cut inside a staged commit resumes at a record"
   - key: ATailIsForAReaderOfTheWholeLog
     statement: "A tail is the raw log and is given only to a peer that may read all of it, which the host decides; the server gains no route for it without an ADR of its own, and a source in erasure mode refuses to write a tail until #203 rules on erasure across copies"
+  - key: AReplicaMayBeOpenedForWriting
+    statement: "Dataset.OpenAsync on a replica's storage makes it an ordinary dataset, and nothing marks the storage as a replica; a fork that follows is reported at the next pull, before anything is appended"
 ---
 
 The rulings of [ADR 0257](../adr/0257-pull-tail-log-sync.md), one line each,
 filed unaccepted by the session for #480 (ADR 0066); every citation is `CS0618`
-until the maintainer accepts them. The ADR's open point, whether a replica may
-be opened for writing, is not a ruling here.
+until the maintainer accepts them. `AReplicaMayBeOpenedForWriting` is
+the maintainer's answer of 2026-12-30, filed unaccepted like the rest.

@@ -204,6 +204,13 @@ to it, because removing a quad breaks the chain.
   (ADR 0184 decision 15). Until it rules, a source in erasure mode refuses to
   write a tail.
 
+**10. A replica's storage may be opened for writing, and nothing marks it**
+(the maintainer's ruling of 2026-12-30). `Dataset.OpenAsync` on it makes an
+ordinary dataset, as ADR 0083 has it for a shipped copy.
+- Opening for writing is already a separate, explicit call.
+- If the source also goes on, that is a fork, and the next pull says
+  `OtherHistory` before anything is appended (decision 7).
+
 ## Alternatives considered
 
 - **Segment bytes by offset, through `ITailingStorage`.** It needs the least
@@ -222,6 +229,10 @@ to it, because removing a quad breaks the chain.
   methods over a `Stream` need no adapter, and also work one way, by file.
 - **Append records as they arrive and abandon the commit if it fails.** No
   staging, but unverified bytes would enter a log that has no truncate.
+- **A durable marker that `OpenAsync` refuses,** as ADR 0185's lineage record
+  does on an object store. It would prevent an accidental fork, and it needs a
+  new record beside `log/` and an explicit act to clear it. It can be added
+  later without changing the tail.
 - **Extend `ShipAsync` to continue.** It is a push into storage the caller can
   open directly. Between two machines there is no such storage.
 - **A Merkle tree to compare copies.** #292 has it, for a release after 1.0.
@@ -253,17 +264,6 @@ to it, because removing a quad breaks the chain.
    to 64 MiB. A larger commit is refused by name, with nothing appended;
 2. `FindCommonPositionAsync` and the browser backend;
 3. staging, and resuming inside a commit.
-
-**Open point, the maintainer's to close: may a replica be opened for
-writing?** As drafted, yes. `Dataset.OpenAsync` on a replica's storage makes
-it an ordinary dataset, as ADR 0083 has it for a shipped copy, and nothing
-marks the storage as a replica. If the source also goes on, the next pull says
-`OtherHistory`, before anything is appended. The alternative is a durable
-marker that `OpenAsync` refuses, as ADR 0185's lineage record does on an
-object store. It would prevent an accidental fork, and it needs a new record
-beside `log/` and an explicit act to clear it. The recommendation is no marker
-for now: opening for writing is already a separate call, and a marker can be
-added later without changing the tail.
 
 ## Checks
 
@@ -311,4 +311,4 @@ added later without changing the tail.
   - two copies that part at k are found at k, and nothing is appended to
     either;
   - a fixture tail written by the release that introduces the format.
-- **Open questions owned.** The open point above.
+- **Open questions owned.** None.

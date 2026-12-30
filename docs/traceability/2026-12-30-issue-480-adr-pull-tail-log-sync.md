@@ -42,5 +42,8 @@ results are the second table of the ADR's Context.
 **Numbers** were agreed with the two sessions drafting beside this one: 0256
 for #479, 0257 here, 0258 for #478.
 
-**Left to the maintainer:** acceptance of the nine rulings, and the open point
-on whether a replica may be opened for writing.
+**The maintainer's ruling, 2026-12-30:** the ADR's one open point, whether a
+replica's storage may be opened for writing, was put to him with two options.
+He chose "Allow it, with no marker". It is decision 10.
+
+**Left to the maintainer:** acceptance of the ten rulings.
