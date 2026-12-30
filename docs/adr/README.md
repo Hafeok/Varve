@@ -704,3 +704,12 @@ Proposed by the maintainer on 2026-11-20 and filed by the session for [#427](htt
 | # | Title | Status |
 |---:|---|---|
 | [0255](0255-the-latest-generally-available-dotnet-and-csharp.md) | Varve targets the latest generally available .NET and C# | Filed unaccepted (#427), accepted 2026-12-15; supersedes 0008 in part |
+
+
+## Follower checkpoints (#479)
+
+Filed by the session for [#479](https://github.com/Hafeok/Varve/issues/479), unaccepted until the maintainer accepts it (ADR 0066). On acceptance it supersedes 0164 and 0244 in part and amends 0213; until then they stand as they are.
+
+| # | Title | Status |
+|---:|---|---|
+| [0256](0256-a-follower-that-owns-its-derived-data-checkpoints-it.md) | A follower that owns its derived data checkpoints it | Filed unaccepted (#479) |
