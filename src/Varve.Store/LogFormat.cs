@@ -37,6 +37,7 @@ internal static class LogFormat
     /// kept a later write and tore an earlier one, and reads as torn; a later
     /// commit's record further on was written after a flush, and the break is
     /// damage. One commit alone may be larger: it is the newest commit's rule.
+    /// A follower reads with no window (ADR 0164, amended 2026-12-30).
     /// </summary>
     internal const int WriteWindowBytes = 4 << 20;
     internal const byte ClosingFlag = 1;

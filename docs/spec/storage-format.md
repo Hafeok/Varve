@@ -283,7 +283,9 @@ its first record.
    (`WriteWindowBytes`) after the start of the record that does not verify is
    not evidence, since the commits of one batch share a flush and a power loss
    may keep a later one; the writer never puts more than that many bytes of
-   records of two or more commits into one flush.
+   records of two or more commits into one flush. **A follower reads with a
+   window of 0** (specification 1.10, ADR 0164): in a copy, any later record
+   is evidence, and the log is refused.
 3. **Closed trailer.** The segment must end exactly at a record boundary with no
    torn bytes, and the trailer's head and hash must equal `H` and `h`. The next
    segment must exist with the next id and continue the chain, or, if no later

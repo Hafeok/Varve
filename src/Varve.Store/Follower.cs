@@ -46,6 +46,13 @@ public sealed partial class Dataset
     /// Every write is refused with <see cref="CommitOutcome.Unavailable"/>,
     /// and a checkpoint with <see cref="InvalidOperationException"/>.
     /// </summary>
+    /// <remarks>
+    /// A follower reads its copy of the log strictly: bytes that do not verify
+    /// refuse when any later commit follows them. Only a tail with nothing
+    /// after it, cut short or damaged, opens at the commit before it. The
+    /// allowance <see cref="OpenAsync(IStorage, DatasetOptions, CancellationToken)"/>
+    /// makes for a batch torn by power loss (ADR 0124) is the writer's alone.
+    /// </remarks>
     /// <exception cref="LogVerificationException">The log does not verify.</exception>
     /// <exception cref="InvalidOperationException">The storage holds no dataset.</exception>
     public static async ValueTask<Dataset> OpenFollowerAsync(ITailingStorage storage, DatasetOptions options, CancellationToken cancellationToken = default)
@@ -182,11 +189,15 @@ public sealed partial class Dataset
             return ValueTask.CompletedTask;
         }
 
+        // A follower has no write window, on an advance and up to the end of a
+        // takeover; a writer adopting its own log has (ADR 0164, amended
+        // 2026-12-30, #476).
+        long window = IsFollower ? 0 : _options.TornWindow;
         LogScan scan;
 
         if (head == 0)
         {
-            scan = await LogReader.ScanAsync(_storage.Log, Id, 0, Keep, _options.TornWindow, upTo, cancellationToken).ConfigureAwait(false);
+            scan = await LogReader.ScanAsync(_storage.Log, Id, 0, Keep, window, upTo, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -194,7 +205,7 @@ public sealed partial class Dataset
             byte[] previous = head == 1 ? LogFormat.Genesis() : state.Commits.Entry(head - 1).HeaderHash();
             CommitLocation end = await LogReader.EndAsync(_storage.Log, Id, last.Location, head, previous, cancellationToken).ConfigureAwait(false);
             LogStart start = new(end.Segment, end.Offset, head, last.HeaderHash());
-            scan = await LogReader.ScanFromAsync(_storage.Log, Id, start, head, Keep, _options.TornWindow, upTo, cancellationToken).ConfigureAwait(false);
+            scan = await LogReader.ScanFromAsync(_storage.Log, Id, start, head, Keep, window, upTo, cancellationToken).ConfigureAwait(false);
         }
 
         if (closed.Count == 0)

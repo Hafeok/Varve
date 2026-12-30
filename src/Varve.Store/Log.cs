@@ -523,7 +523,9 @@ internal static class LogReader
     // the commits of one batch share a flush, so a power loss may keep a later
     // member and tear an earlier one; a later record that starts less than
     // `window` bytes after the break may be such a member and is not evidence.
-    // Records further on were written after a flush, as before.
+    // Records further on were written after a flush, as before. A follower
+    // passes a window of 0 (ADR 0164, amended 2026-12-30): any later record is
+    // evidence in a copy.
     // A later segment cannot vouch for an earlier one, because a copy may take
     // them at different moments. Every offset is looked at, since a broken
     // length says nothing about where the next record starts; the position is

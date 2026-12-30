@@ -27,8 +27,12 @@ decisions:
     statement: "A follower reports each catalog version it holds through one internal call, a no-op until Extent maintenance's reader contract lands"
     accepted-by: mailto:emil@okkels-klein.dk
     accepted-at: 2026-10-19T00:00:00Z
+  - key: AFollowerHasNoWriteWindow
+    statement: "A follower reads its log with a write window of 0, on its open, its advances and up to the end of a takeover: bytes that do not verify refuse when any later commit follows them in the segment, and only a tail with no later commit after it is ignored"
 ---
 
 The rulings of [ADR 0164](../adr/0164-the-tier-1-follower.md), one line each. Filed unaccepted
 by milestone Management plane of #105 (ADR 0066); every citation is `CS0618` until the
 maintainer accepts them.
+
+`AFollowerHasNoWriteWindow` was filed by the amendment of 2026-12-30 (#476), unaccepted.
