@@ -65,7 +65,7 @@
          dependencies of its own. Only its parser and emitter are used, never
          its reflection-based serializer, which is what keeps the tool's Native
          AOT build clean. ADR 0039. -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" Adr="0039" Scope="tools/repo-standard/" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" Adr="0039" Scope="tools/repo-standard/" />
   </ItemGroup>
 
   <ItemGroup Label="Runtime of Varve.Server only — never of a library">
