@@ -30,7 +30,7 @@ or depart from `docs/brief.md`, each says so in its Context.
 | [0011](0011-concurrency-single-sequencer.md) | Concurrency: one sequencer, optional expected position | Accepted; primitive results **superseded by 0065** |
 | [0012](0012-term-dictionary-and-id-scheme.md) | Term dictionary, id classes, id scheme, blank node identity | Accepted |
 | [0013](0013-records-commits-and-bulk-load.md) | Records versus commits, and bulk load | Accepted |
-| [0014](0014-header-chain-and-divergence.md) | Header chain and divergence detection | Accepted |
+| [0014](0014-header-chain-and-divergence.md) | Header chain and divergence detection | Accepted; the exclusion of signing **superseded in part by 0258** (filed unaccepted) |
 | [0015](0015-checkpoints-and-reads.md) | Checkpoints, pinned reads, as-of reads, archive horizon | Accepted; "No temporal index in the default projection" **superseded in part by 0138** (filed unaccepted) |
 | [0016](0016-projection-contract-and-subscriptions.md) | Projection contract, synchronous default projection, erasure in projections | Accepted |
 | [0017](0017-validator-contract-and-overlay.md) | Pre-commit validator contract and the overlay quad source | Accepted |
@@ -704,3 +704,11 @@ Proposed by the maintainer on 2026-11-20 and filed by the session for [#427](htt
 | # | Title | Status |
 |---:|---|---|
 | [0255](0255-the-latest-generally-available-dotnet-and-csharp.md) | Varve targets the latest generally available .NET and C# | Filed unaccepted (#427), accepted 2026-12-15; supersedes 0008 in part |
+
+## Signed commits (#478)
+
+Filed by the session for [#478](https://github.com/Hafeok/Varve/issues/478), unaccepted until the maintainer accepts it (ADR 0066). Numbered 0258: 0256 (follower checkpoints) and 0257 (pull-tail log sync) are being drafted at the same time on other branches.
+
+| # | Title | Status |
+|---:|---|---|
+| [0258](0258-commits-signed-by-their-writer.md) | Commits signed by their writer: a signature inside the commit header, which a replica verifies before it appends | Filed unaccepted (#478); supersedes 0014 in part |

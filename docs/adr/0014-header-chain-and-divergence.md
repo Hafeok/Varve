@@ -4,6 +4,10 @@
 
 Accepted. 2026-09-21.
 
+**Superseded in part by [ADR 0258](0258-commits-signed-by-their-writer.md)**
+(filed unaccepted, 2026-12-30): the exclusion of signing, for commits that are
+signed. The chain and every ruling here stand.
+
 Records [`docs/spec/log-and-projection-model.md`](../spec/log-and-projection-model.md)
 I6 and the `prev`/`content` fields of a commit header (§1).
 
