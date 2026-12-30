@@ -704,3 +704,12 @@ Proposed by the maintainer on 2026-11-20 and filed by the session for [#427](htt
 | # | Title | Status |
 |---:|---|---|
 | [0255](0255-the-latest-generally-available-dotnet-and-csharp.md) | Varve targets the latest generally available .NET and C# | Filed unaccepted (#427), accepted 2026-12-15; supersedes 0008 in part |
+
+
+## Pull-tail log sync (#480)
+
+Filed by the session for [#480](https://github.com/Hafeok/Varve/issues/480), unaccepted until the maintainer accepts it (ADR 0066). It supersedes nothing; it meets the revisit condition of 0083, which stands.
+
+| # | Title | Status |
+|---:|---|---|
+| [0257](0257-pull-tail-log-sync.md) | Pull-tail log sync: a replica asks for the commits after a position, over any transport, and verifies each before it appends it | Filed unaccepted (#480) |
