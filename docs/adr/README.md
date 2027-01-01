@@ -704,3 +704,12 @@ Proposed by the maintainer on 2026-11-20 and filed by the session for [#427](htt
 | # | Title | Status |
 |---:|---|---|
 | [0255](0255-the-latest-generally-available-dotnet-and-csharp.md) | Varve targets the latest generally available .NET and C# | Filed unaccepted (#427), accepted 2026-12-15; supersedes 0008 in part |
+
+
+## Graph overlay (#488)
+
+Filed by the session for [#488](https://github.com/Hafeok/Varve/issues/488), unaccepted until the maintainer accepts it (ADR 0066). It supersedes nothing; it is a second overlay beside 0017's.
+
+| # | Title | Status |
+|---:|---|---|
+| [0259](0259-an-overlay-whose-delta-is-held-in-graphs.md) | An overlay whose delta is held in graphs: base, less the retract graphs, plus the delta graphs | Filed unaccepted (#488) |
